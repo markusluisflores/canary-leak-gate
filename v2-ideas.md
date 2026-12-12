@@ -22,6 +22,8 @@ Anything not in the acceptance criteria (design doc section 8) goes here with a 
 
 ## Ideas for later
 
+All raised 2026-12-12 by the design session (from the seed reviewer's list) unless noted.
+
 - Gzip, deflate and zlib request bodies via `DecompressionStream` (about 0.5 day; session-replay vendors are the realistic case). Named first.
 - WebSocket frames; Web Worker and `fetchLater()` traffic; service-worker requests.
 - Bring-your-own-HAR, once the capture matrix says what HARs contain.

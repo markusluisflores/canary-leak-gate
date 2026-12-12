@@ -63,12 +63,12 @@ Failure modes the spec implies but no task's own happy-path tests would reach, m
 | Day | Tasks |
 |---|---|
 | D1 Mon 12-14 | 0, 1 |
-| D2 Tue 12-15 | 2, 7 (start) |
+| D2 Tue 12-15 | 2 |
 | D3 Wed 12-16 | 3, 4 |
 | D4 Thu 12-17 | 5, 6 |
-| D5 Fri 12-18 | 7, 8, 9. **Checkpoint 1 (end of day): catalogue green on CI, else UI stops** |
-| D6 Mon 12-21 | 10, 11, 12 |
-| D7 Tue 12-22 | 13, 14. **Checkpoint 2: code complete or take the next triggered cut** |
+| D5 Fri 12-18 | 7, 8, 9, 10 steps 1 to 3 (catalogue run, scoring, `catalogue.yml`). **Checkpoint 1 (end of day): the catalogue job is green on CI, else UI stops.** D5 is the heaviest day; if behind at midday take the first two triggered cuts |
+| D6 Mon 12-21 | 10 steps 4 to 6 (red and green runs, evidence), 11, 12 (shell) |
+| D7 Tue 12-22 | 12 (matrix, inspector), 13, 14. **Checkpoint 2: code complete or take the next triggered cut** |
 | D8 Wed 12-23 | 15, review fixes, code complete |
 | Sun 12-27 | Recording, hold-out follow-ups, Markus's human checks, freeze entry |
 
@@ -87,14 +87,14 @@ One executor session is created when this plan is approved (`session-handoff-sta
 - Modify: `.claude/settings.json` (add the PostToolUse prettier hook per `nodejs-quality-baseline.md` section 9)
 
 **Interfaces:**
-- Produces: root scripts `npm run lint`, `typecheck`, `test` (Vitest), `e2e` (Playwright), `build`; required CI check names `lint-and-typecheck`, `test`, `audit`, `codeql`; `.nvmrc` pinned to the current active LTS (verify with `node -v` on the runner).
+- Produces: root scripts `npm run lint`, `typecheck`, `test` (Vitest), `e2e` (Playwright), `build`; required CI check names `lint-and-typecheck`, `test`, `e2e`, `audit`, `codeql`; Vitest config `include: ['**/*.test.ts']`, `exclude: ['**/*.spec.ts', '**/node_modules/**']` so Playwright specs never run under Vitest, and a CI job `e2e` that runs `npx playwright install --with-deps chromium` then `npm run e2e`; `.nvmrc` pinned to the current active LTS (verify with `node -v` on the runner).
 
-- [ ] **Step 1:** Follow `nodejs-quality-baseline.md` sections 1 to 9 and the `github-setup` templates; replace placeholders; ci.yml runs `npm ci`, eslint, `tsc --noEmit`, `vitest run`, `npm audit --audit-level=high`. Use `cicd-standards` before writing workflows.
+- [ ] **Step 1:** Follow `nodejs-quality-baseline.md` sections 1 to 9 and the `github-setup` templates; replace placeholders; ci.yml runs `npm ci`, eslint, `tsc --noEmit`, `vitest run`, `npm audit --audit-level=high`, and an `e2e` job (Playwright, Chromium; passes vacuously until the first spec exists). Use `cicd-standards` before writing workflows.
 - [ ] **Step 2:** Local-device-path rule: add a gitleaks custom rule matching both `C:\\Users\\[^\\]+\\` (case-insensitive) and `/[a-zA-Z]/Users/[^/]+/`. Test: stage a file containing each rendering and confirm the pre-commit hook blocks it; unstage.
 - [ ] **Step 3:** `pages.yml` deploys `apps/site/dist` from `main` (empty placeholder page now). Manual trigger: `gh workflow run pages.yml`.
-- [ ] **Step 4:** Add the four CI check names to `main` branch protection (`gh api` PUT, `required_status_checks.contexts`), `strict: true`.
+- [ ] **Step 4:** Add the five CI check names to `main` branch protection (`gh api` PUT, `required_status_checks.contexts`), `strict: true`.
 - [ ] **Step 5:** Write the C4 doc via `c4-architecture` (bounded contexts: core, fixture, demo, site, catalogue) and the three ADRs via `adr`.
-- [ ] **Step 6:** Verify: `npm ci && npm run lint && npm run typecheck && npm test` exit 0 on an empty workspace; a commit with message `update` is rejected by commitlint; the PR's four checks go green.
+- [ ] **Step 6:** Verify: `npm ci && npm run lint && npm run typecheck && npm test` exit 0 on an empty workspace; a commit with message `update` is rejected by commitlint; the PR's five checks go green.
 - [ ] **Step 7:** Commit `chore(tooling): add lint, hooks, CI and Pages skeleton`; open PR.
 
 ## Task 1: Catalogue schema, blind dispatch and sealed hold-out
@@ -105,12 +105,12 @@ One executor session is created when this plan is approved (`session-handoff-sta
 **Interfaces:**
 - Produces: `type CatalogueEntry` with schema fields per entry: `id`, `kind` (`leak|control|blind_spot|unrealisable`), `category`, `vendor`, `dataType`, `transport` (`sendBeacon|fetch|fetchKeepalive|xhr|image`), `bodyType` (`string|blob|file|arraybuffer|formdata|urlsearchparams|none`), `part` (`path|query|header|cookie|body`), `partKey`, `transform` (ordered list of `{op, args}`), `expected` (`finding|none|miss`), `expectedHost`, `source` (`vendor-doc-url|invented`). `validateCatalogue(dir: string): {ok: boolean; errors: string[]}` and `checkOrder(): {ok: boolean; detail: string}`.
 
-- [ ] **Step 1:** Write the failing tests in `tests/catalogue.schema.test.ts`: `rejects an entry with no id`, `rejects unknown transport`, `accepts a minimal leak entry`, `requires source for category vendor-shape entries`.
+- [ ] **Step 1:** Write the failing tests in `tests/catalogue.schema.test.ts`: `rejects an entry with no id`, `rejects unknown transport`, `accepts a minimal leak entry`, `requires source for category vendor-shape entries`; `validateCatalogue fails with fewer than 12 leaks or fewer than 8 controls`.
 - [ ] **Step 2:** Run `npx vitest run tests/catalogue.schema.test.ts`; expect FAIL.
 - [ ] **Step 3:** Write `catalogue/schema.json` (JSON Schema, `additionalProperties: false`) and `validateCatalogue` with `ajv`; tests PASS.
 - [ ] **Step 4:** Chromium probe (about one hour): from a throwaway page, send each body type by each transport to a local sink and record which `postData()` is empty. Output informs the dispatch prompt only (which combinations are realisable); full matrix is Task 2.
 - [ ] **Step 5:** Write `catalogue/DISPATCH.md`: give the author only the data-type table (seed 4.1), the encoding matrix (4.2), the vendor list, the schema, the realism rule (at least 4 entries copy a cited vendor shape), and these outputs: at least 12 in-scope leaks, at least 8 controls (seed 5.3 including the two reviewer additions), declared blind spots (5.4), a separate hold-out file of about 30% more entries, and 4 to 6 out-of-matrix adversarial leaks. Commit the schema and prompt **before** dispatching (separate commit).
-- [ ] **Step 6:** Dispatch one **Opus** subagent with `DISPATCH.md` only (no detector design, no matching rules). Write its main set and out-of-matrix set into the repo; write the hold-out file to a folder **outside `C:\ClaudeProjects`**; commit only `catalogue/holdout.sha256` (SHA-256 of that file). Tell Markus the folder location; he is not asked to open it.
+- [ ] **Step 6:** Dispatch one **Opus** subagent with `DISPATCH.md` only (no detector design, no matching rules). Write its main set and out-of-matrix set into the repo; instruct the Opus dispatch to write the hold-out file **itself, directly to a named folder outside `C:\ClaudeProjects`** so the executor never reads it; commit only `catalogue/holdout.sha256` (SHA-256 of that file). Tell Markus the folder location; he is not asked to open it.
 - [ ] **Step 7:** Test `check-catalogue-order.ts`: given a repo where the catalogue commit is an ancestor of the first `packages/core` commit it returns ok; otherwise not (use a temp git repo fixture; `git merge-base --is-ancestor`). Add it to CI as a job that is a no-op until `packages/core` exists.
 - [ ] **Step 8:** Verify `validateCatalogue('catalogue')` is ok, counts meet the minimums, and a review pass checks entries are plausible. Commit `docs(catalogue): add blind-authored leak catalogue and hold-out hash`; open the PR and **merge it before Task 3**.
 
@@ -123,6 +123,7 @@ One executor session is created when this plan is approved (`session-handoff-sta
 - [ ] **Step 1:** Write the runner as a Playwright test that sends string, Blob, ArrayBuffer, URLSearchParams and FormData via `sendBeacon`, `fetch` (with and without `keepalive`) and `XMLHttpRequest` to a local sink on `pixel.adco.localhost`; the sink stores the received bytes (ground truth).
 - [ ] **Step 2:** Run it; fill every cell of `capture-matrix.md` from the run with Playwright and Chromium versions recorded. No cell from documentation.
 - [ ] **Step 3:** Conclude: the wrapper design (primary for non-string bodies, tees `ReadableStream`, awaits pending Blob reads before page close) or the fallback; record whether Playwright PR #41888 has merged.
+- [ ] **Step 3b:** If any committed entry cannot be realised or captured in Chromium, reclassify it to `blind_spot` or `unrealisable` via a dated entry in `catalogue/CHANGELOG.md` (never because the detector misses it); `validateCatalogue` still passes.
 - [ ] **Step 4:** Verify: every cell filled; `*.localhost` result stated; commit `docs(spike): add capture matrix for Chromium body types`; PR.
 
 ## Task 3: Normalisers
@@ -146,7 +147,7 @@ One executor session is created when this plan is approved (`session-handoff-sta
 - Consumes: `normaliseForms`, `Canary`, `Needle`.
 - Produces: `buildNeedles(canaries: Canary[]): Needle[]` (plain; hex both cases handled by case-insensitive search; hashes MD5, SHA-1, SHA-256, SHA-512 as lower hex, upper hex, base64, base64url with and without padding, via `@noble/hashes`); `type DecodeStep = {layer: 'url'|'base64'|'base64url'|'hex'|'json'|'form'; from: [number, number]; to: string}`; `decodeLayers(s: string, depth: number): {text: string; chain: DecodeStep[]}[]` (depth at most 3; `+` as space only for query and form-urlencoded input; base64 tokens of length at least 8 searched as decoded bytes whether printable or not).
 
-- [ ] **Step 1:** Failing tests: `sha256 of trimmed lowercase email appears in needles as hex`; `needle count is within the seed's roughly 500 for the five canaries`; `url decode handles %XX and double encoding up to depth 3`; `plus becomes space only when query flag set`; `url-encoded base64 token (%2B %2F %3D) decodes`; `base64 of JSON containing the value at offset not divisible by 3 decodes to text containing it`; `base64 of binary payload still yields bytes`; `json escapes (\/ and \u0040) are resolved when JSON is parsed`; `depth 4 chain is not decoded`.
+- [ ] **Step 1:** Failing tests: `sha256 of trimmed lowercase email appears in needles as hex`; `needle set is deterministic and has no duplicate texts`; `url decode handles %XX and double encoding up to depth 3`; `plus becomes space only when query flag set`; `url-encoded base64 token (%2B %2F %3D) decodes`; `base64 of JSON containing the value at offset not divisible by 3 decodes to text containing it`; `base64 of binary payload still yields bytes`; `json escapes (\/ and \u0040) are resolved when JSON is parsed`; `depth 4 chain is not decoded`.
 - [ ] **Step 2:** Run; expect FAIL.
 - [ ] **Step 3:** Implement. Guard: no `Buffer`/`crypto`; use `TextEncoder`/`TextDecoder` and `@noble/hashes` only. Lint rule `no-restricted-globals` for `Buffer` in `packages/core`.
 - [ ] **Step 4:** Run tests; PASS. Commit `feat(core): add decoders, tokeniser and hash needles`.
@@ -157,7 +158,7 @@ One executor session is created when this plan is approved (`session-handoff-sta
 
 **Interfaces:**
 - Consumes: `buildNeedles`, `decodeLayers`.
-- Produces: `type RequestRecord = {id: string; host: string; method: string; url: string; headers: Record<string,string>; bodyText?: string; initiator: 'fetch'|'beacon'|'xhr'|'image'|'other'}`; `type Finding = {requestId: string; part: 'path'|'query'|'header'|'body'; partKey: string; canaryType: DataType; transform: string; chain: DecodeStep[]; rawStart: number; rawEnd: number; decodedStart: number; decodedEnd: number; location: 'plain'|'prompt'; truncated: boolean}`; `scan(req: RequestRecord, canaries: Canary[]): Finding[]` (deterministic order). Spans: raw span covers the outermost encoded token, decoded span exact in the innermost string.
+- Produces: `type RequestRecord = {id: string; host: string; method: string; url: string; headers: Record<string,string>; bodyBytes?: Uint8Array; bodyText?: string /* UTF-8 view of bodyBytes when valid, else absent */; bodySha256?: string; initiator: 'fetch'|'beacon'|'xhr'|'image'|'other'}`; `type Finding = {requestId: string; part: 'path'|'query'|'header'|'cookie'|'body'; partKey: string; canaryType: DataType; transform: string; chain: DecodeStep[]; rawStart: number; rawEnd: number; decodedStart: number; decodedEnd: number; location: 'plain'; truncated: boolean}` (`scan` always sets `plain`; the evaluator in Task 6 sets `prompt`); `scan(req: RequestRecord, canaries: Canary[]): Finding[]` (deterministic order; scans `bodyBytes` when present, so non-UTF-8 bodies are searched as bytes). Spans: raw span covers the outermost encoded token, decoded span exact in the innermost string.
 
 - [ ] **Step 1:** Failing tests: `finds plain email in a query value`; `finds sha256 email in body ud[em]`; `token boundary: SIN digits inside a 13-digit timestamp are not a finding`; `postal needle must not be flanked by letters or digits`; `3-layer json then base64 then url chain is found with chain steps`; `depth-4 fixed blind-spot entry is not found`; **Review Focus 1:** `two canary types in one body give two findings; the same canary twice gives two findings at different offsets, none duplicated`; **Review Focus 3:** `body of 1 MB plus 10 bytes with the canary in the last 10 bytes is flagged truncated and the canary is not reported`, and `canary within the first 1 MB of an oversize body is found and truncated is true`.
 - [ ] **Step 2:** Run; expect FAIL. Implement `scan` (search plain and every decoded string against needles case-insensitively where the seed says so).
@@ -170,7 +171,7 @@ One executor session is created when this plan is approved (`session-handoff-sta
 
 **Interfaces:**
 - Consumes: `Finding`, `RequestRecord`.
-- Produces: `loadPolicy(yamlText: string): Policy` (throws `PolicyError` naming the bad key); `evaluate(policy: Policy, req: RequestRecord, findings: Finding[]): Violation[]` (`Violation = Finding & {rule: string|null}`); `exitCode(r: {violations: number; policyInvalid: boolean; captureIncomplete: boolean}): 0|1|2|3`.
+- Produces: `loadPolicy(yamlText: string): Policy` (throws `PolicyError` naming the bad key); `type Policy` (parsed policy: `version`, `dataTypes`, `default`, `hosts[]`); `evaluate(policy: Policy, req: RequestRecord, findings: Finding[]): Violation[]` (`Violation = Omit<Finding,'location'> & {rule: string|null; location: 'plain'|'prompt'}`; sets `prompt` only for `ai` hosts with chat-shaped bodies); `exitCode(r: {violations: number; policyInvalid: boolean; captureIncomplete: boolean}): 0|1|2|3`.
 
 - [ ] **Step 1:** Failing tests: `unknown key is an error naming the key`; `invalid file maps to exit 2`; `default deny flags a canary to an unlisted host`; `hashed email to an allow:[] host is a violation`; `first party host allows all five types`; `ai category sets location prompt only when body is chat-shaped`; **Review Focus 4:** `host match is case-insensitive`, `trailing dot and port are ignored`, `*.adco.localhost matches pixel.adco.localhost but not evilpixel.adco.localhost or adco.localhost`.
 - [ ] **Step 2:** Run; FAIL. Implement; PASS. Commit `feat(policy): add policy loader, evaluator and exit codes`.
@@ -181,11 +182,11 @@ One executor session is created when this plan is approved (`session-handoff-sta
 
 **Interfaces:**
 - Consumes: catalogue entries (Task 1 schema).
-- Produces: `interpret(entry: CatalogueEntry, canaries: Canary[]): OutboundRequest` (applies `transform` ops as data, no per-entry code); the server exposes `GET /?entry=<id>` (form page with the entry's leak active) and each vendor host records received bytes at `GET /__received` (loopback only). Hostnames: `api.prequal.localhost`, `analytics.metricly.localhost`, `pixel.adco.localhost`, `replay.sessioncam.localhost`, `errors.bugtrail.localhost`, `chat.helpbot.localhost` (or ports if Task 2 says so).
+- Produces: `type OutboundRequest = {host: string; method: string; path: string; headers: Record<string,string>; body?: Uint8Array|string; transport: CatalogueEntry['transport']; bodyType: CatalogueEntry['bodyType']}`; `interpret(entry: CatalogueEntry, canaries: Canary[]): OutboundRequest` (applies `transform` ops as data, no per-entry code); the server exposes `GET /?entry=<id>` (form page with the entry's leak active) and each vendor host records received bytes at `GET /__received` (loopback only). Hostnames: `api.prequal.localhost`, `analytics.metricly.localhost`, `pixel.adco.localhost`, `replay.sessioncam.localhost`, `errors.bugtrail.localhost`, `chat.helpbot.localhost` (or ports if Task 2 says so).
 
 - [ ] **Step 1:** Failing tests: `interpret applies sha256 then urlencode as data`; `interpret supports every transport and bodyType in the schema`; `a control entry produces a request with no canary bytes`; `vendor sink returns exactly the bytes it was sent`.
 - [ ] **Step 2:** Run; FAIL. Implement; PASS. The fake lender is branded as obviously fictional on every page.
-- [ ] **Step 3:** Verify: a smoke test loads `/?entry=<id>` in Playwright and the sink receives one request. Commit `feat(demo): add data-driven vendors and pre-qualification form`.
+- [ ] **Step 3:** Verify: a smoke test loads `/?entry=<id>` in Playwright and the sink receives one request. Commit `feat(demo): add data-driven vendors and pre-qualification form`. (Runs on D5, after Task 3 defines `Canary`.)
 
 ## Task 8: Playwright fixture, wrapper and capture completeness
 
@@ -193,9 +194,9 @@ One executor session is created when this plan is approved (`session-handoff-sta
 
 **Interfaces:**
 - Consumes: `scan`, `evaluate`, `exitCode`, the demo sinks.
-- Produces: `test` fixture `canary` with `plant(): Canary[]`, `runFlow(entryId: string): Promise<{requests: RequestRecord[]; violations: Violation[]}>`; `assertCaptureComplete(captured: RequestRecord[], received: Received[]): void` (compares **body bytes or their SHA-256** for every body type in the Task 2 matrix; throws with exit-code-3 semantics); context option `serviceWorkers: 'block'`.
+- Produces: `test` fixture `canary` with `plant(): Canary[]`, `runFlow(entryId: string): Promise<{requests: RequestRecord[]; violations: Violation[]}>`; `type Received = {host: string; method: string; url: string; bodySha256: string; bodyLength: number}`; `assertCaptureComplete(captured: RequestRecord[], received: Received[]): void` (compares **body bytes or their SHA-256** for every body type in the Task 2 matrix; throws with exit-code-3 semantics); context option `serviceWorkers: 'block'`.
 
-- [ ] **Step 1:** Failing tests: `captures a Blob beacon body that postData() misses`; `captures fetch keepalive and XHR bodies`; `does not consume a ReadableStream body (records stream-not-captured)`; `completeness fails when the wrapper is disabled`; `no request leaves loopback hosts`.
+- [ ] **Step 1:** Failing tests: `captures a Blob beacon body that postData() misses`; `captured bodyBytes for a non-UTF-8 ArrayBuffer body equal what the sink received (SHA-256)`; `captures fetch keepalive and XHR bodies`; `does not consume a ReadableStream body (records stream-not-captured)`; `completeness fails when the wrapper is disabled`; `no request leaves loopback hosts`.
 - [ ] **Step 2:** Run; FAIL. Implement per the Task 2 decision; PASS.
 - [ ] **Step 3:** Commit `feat(fixture): add Playwright fixture with body-capture wrapper`.
 
@@ -204,33 +205,34 @@ One executor session is created when this plan is approved (`session-handoff-sta
 **Branch:** `feat/reporters`. **Files:** Create `packages/fixture/src/report/json.ts`, `summary.ts`, `annotations.ts`, `findings.schema.json` (seed 7.3 plus `catalogue_results`); Test `packages/fixture/test/report.test.ts`.
 
 **Interfaces:**
-- Produces: `toFindingsJson(run: RunInput): FindingsJson` (schema-validated); `toJobSummary(f: FindingsJson): string` (markdown table, under 1 MiB); `toAnnotations(f: FindingsJson): string[]` (`::error title=host data-type transform::...`, capped at 10, with a final "N more in the job summary" line).
+- Produces: `type RunInput = {runId: string; gitSha: string; ciRunUrl: string; canaries: Canary[]; requests: RequestRecord[]; violations: Violation[]; catalogueResults?: CatalogueResult[]}`; `type FindingsJson` (the schema-validated shape, seed 7.3, with `catalogue_results`); `toFindingsJson(run: RunInput): FindingsJson`; `toJobSummary(f: FindingsJson): string` (markdown table, under 1 MiB); `toAnnotations(f: FindingsJson): string[]` (`::error title=host data-type transform::...`, capped at 10, with a final "N more in the job summary" line).
 
 - [ ] **Step 1:** Failing tests: `findings JSON validates against the schema`; `annotation cap is 10 plus an overflow line`; `summary names host, type and transform`; `schema rejects a finding with no request id`.
 - [ ] **Step 2:** Run; FAIL. Implement; PASS. Commit `feat(reporters): add findings JSON, job summary and annotations`.
 
 ## Task 10: Catalogue run, scoring, gate runs and evidence pull (Checkpoint 1)
 
-**Branch:** `feat/ci-gate`. **Files:** Create `packages/fixture/test/catalogue.spec.ts`, `scripts/score.ts`, `scripts/evidence-pull.ts`, `apps/site/src/data/.gitkeep`, `evidence.json`, `.github/workflows/gate.yml`; Test `scripts/score.test.ts`.
+**Branch:** `feat/ci-gate`. **Files:** Create `packages/core/src/score.ts` (isomorphic, also used by the site), `packages/fixture/test/catalogue.spec.ts`, `scripts/evidence-pull.ts`, `apps/site/src/data/.gitkeep`, `evidence.json`, `.github/workflows/gate.yml`, `.github/workflows/catalogue.yml`; Test `packages/core/test/score.test.ts`, `scripts/evidence-pull.test.ts`.
 
 **Interfaces:**
-- Produces: `score(f: FindingsJson, cat: CatalogueEntry[]): {byCategory: Record<string,{hit: number; total: number}>; falsePositives: number; knownMisses: number; ok: boolean}`; `npm run evidence:pull -- <red-id> <green-id> <catalogue-id>` writes validated JSON plus run number and URL to `apps/site/src/data/`; `gate.yml` runs the gate flow on PRs (exit codes 0 to 3) and uploads findings JSON as artifacts; `catalogue.yml` job runs every entry on its own page load.
+- Produces: `score(f: FindingsJson, cat: CatalogueEntry[]): {byCategory: Record<string,{hit: number; total: number}>; falsePositives: number; knownMisses: number; ok: boolean}`; `npm run evidence:pull -- <red-id> <green-id> <catalogue-id>` writes validated JSON plus run number and URL to `apps/site/src/data/`; `gate.yml` runs the gate flow on PRs (exit codes 0 to 3) and uploads findings JSON as artifacts; `catalogue.yml` (workflow, check name `catalogue`) runs every entry on its own page load.
 
-- [ ] **Step 1:** Failing tests: `score gives 100% in-matrix when every leak is found`; `score counts a finding on a control as a false positive`; `blind spots are excluded from the denominator and verified missed`; `evidence-pull rejects JSON that fails the schema`.
+- [ ] **Step 1:** Failing tests: `score gives 100% in-matrix when every leak is found`; `score counts a finding on a control as a false positive`; `blind spots are excluded from the denominator and verified missed`; `evidence-pull rejects JSON that fails the schema`; `green gate run has 0 violations (AC2)`.
 - [ ] **Step 2:** Run; FAIL. Implement; PASS.
-- [ ] **Step 3:** CI: catalogue job green on the real workflow (Checkpoint 1). A detector miss is fixed in the detector, never the entry.
+- [ ] **Step 3:** CI: `catalogue.yml` green on the real workflow (**Checkpoint 1**, end of D5; steps 4 and 5 follow on D6). A detector miss is fixed in the detector, never the entry.
 - [ ] **Step 4:** Red and green: open a draft PR `demo/leak-on` that turns on the stated leak set (red: annotations and job summary appear); a fix PR goes green. Record run ids in `evidence.json`; run `evidence:pull`; commit the data in a PR (AC7).
 - [ ] **Step 5:** Commit `ci(gate): add catalogue run, scoring and evidence pull`; manual trigger `gh workflow run gate.yml`.
 
 ## Task 11: Hold-out reveal and scoring
 
-**Branch:** `chore/holdout-reveal`. **Files:** Create `catalogue/holdout/*.yml` (from the sealed file), `scripts/verify-holdout.ts`, `holdout-result.json`; Test `scripts/verify-holdout.test.ts`.
+**Branch:** `chore/holdout-reveal`. **Files:** Create `catalogue/holdout.yml` (the sealed file committed **unchanged, as one file**, so its SHA-256 matches), `scripts/verify-holdout.ts`, `.github/workflows/holdout.yml`, `apps/site/src/data/holdout-result.json`; Test `scripts/verify-holdout.test.ts`.
 
 **Interfaces:** Produces `verifyHoldout(fileBytes: Uint8Array, expectedSha256: string): boolean`; first scoring recorded with commit sha and date in `holdout-result.json` and never overwritten.
 
 - [ ] **Step 1:** Failing tests: `hash match returns true`; `one changed byte returns false`; `result file refuses overwrite`.
 - [ ] **Step 2:** Run; FAIL. Implement; PASS.
-- [ ] **Step 3:** After Markus's one-line go-ahead (end of D6, detector code-complete), commit the file; CI verifies the hash and scores once. Fixes after this are allowed; the first number stays.
+- [ ] **Step 3:** `holdout.yml` runs on the commit that adds `catalogue/holdout.yml`: verifies the hash, scores the file once with `score`, and uploads `holdout-result.json` as an artifact; `evidence:pull` copies it into the site data and refuses to overwrite an existing one. If scoring shows the demo vendors cannot interpret an entry without new vendor code, drop the hold-out per the design doc, record the cut in `v2-ideas.md` and say so on Proof.
+- [ ] **Step 3b:** After Markus's one-line go-ahead (end of D6, detector code-complete), commit the file; CI verifies the hash and scores once. Fixes after this are allowed; the first number stays. Proof (Task 13) renders it and Task 14 asserts it (AC13).
 - [ ] **Step 4:** Commit `test(catalogue): reveal and score the sealed hold-out set`.
 
 ## Task 12: Leak Lab shell, theme, matrix and inspector
@@ -269,6 +271,7 @@ One executor session is created when this plan is approved (`session-handoff-sta
 **Branch:** `docs/readme-freeze`. **Files:** Modify `README.md`; Create `docs/limits.md`, `docs/related-tools.md`; Modify `v2-ideas.md`, `CLAUDE.md` status.
 
 - [ ] **Step 1:** README first screen: what it is, the by-category headline generated from the findings JSON (never typed), recording link, local run in at most 3 PowerShell commands, prior art (Blacklight, TrackHAR, playwright-privacy-guard, Leaky Forms) and limits (AC11). Lead with the capture matrix and the gate; no "first", "novel" or "AI governance" claims; Home Depot (PIPEDA-2023-001) as the server-side limit example; disambiguate from AWS CloudWatch Synthetics canaries.
+- [ ] **Step 1b:** Link the real red and green run URLs (AC7) and the recording (AC11/AC12; the recording itself is Markus's check on Dec 27, so the link may read "recording pending" until then, stated plainly).
 - [ ] **Step 2:** Related-tools table (playwright-privacy-guard, Leaky Forms, Blacklight, Trackingplan, ObservePoint, HoundDog/Bearer, LiteLLM with Presidio), each with the one-line difference from seed 10a.4.
 - [ ] **Step 3:** Verify a fresh clone runs in at most 3 PowerShell commands. Commit `docs(readme): add headline, prior art, limits and related tools`.
 - [ ] **Step 4 (Sunday 2026-12-27):** Markus's human checks (seed 8.2 items 1 to 3, 5 to 7; item 4 dropped with the HAR screen); freeze entry in the README recording whether any post-v1 work is inside the budget (AC17).

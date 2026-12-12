@@ -45,8 +45,8 @@ $0 (GitHub Actions and Pages only, public repo, MIT) **(user)**. Fake data on fa
 | 9 | `*.localhost` vendor hosts (confirmed or replaced by the day-2 spike); findings JSON bundled at build, `connect-src 'none'`; SHA-384 out, decode depth 3; SIN canary with leading 0, "format-valid, not guaranteed unissued"; privacy stance of seed Q10; cite, never copy, GPL or unlicensed prior art; offering the matcher upstream is v2 | call (accepted with the cut ladder) |
 | 10 | All hashes, including MD5, from `@noble/hashes` (one synchronous path in Node and browser) | call, from seed D4 reviewer note |
 | 11 | Capture: init-script wrapper primary for non-string bodies, vendor-sink completeness cross-check; the day-2 matrix decides the final design; the wrapper sits behind one interface so an upstream Playwright fix is a one-file swap | call, seed 4.5 |
-| 13 | The catalogue (main set, hold-out, out-of-matrix set) is authored by **one Opus dispatch**, a different model from the Sonnet detector implementer. A scoped exception to the Sonnet-reviews policy, sanctioned by Markus 2026-12-12: "Opus for the catalogue" | user |
 | 12 | The core is isomorphic: request records in, findings with spans out, no Node APIs | user (seed D3) |
+| 13 | The catalogue (main set, hold-out, out-of-matrix set) is authored by **one Opus dispatch**, a different model from the Sonnet detector implementer. A scoped exception to the Sonnet-reviews policy, sanctioned by Markus 2026-12-12: "Opus for the catalogue" | user |
 
 ## 5. Approaches considered (Leak Lab)
 
@@ -161,8 +161,8 @@ Seed AC1 to AC12 and AC13 to AC17 stand with the reviewer amendments, except:
 | D2 Tue 12-15 | Capture spike and `capture-matrix.md`; demo app skeleton |
 | D3 Wed 12-16 | Core: normalisers, decoders, hash needles |
 | D4 Thu 12-17 | Core: matcher, spans and chains, property and noise tests; policy schema and evaluator |
-| D5 Fri 12-18 | Data-driven vendors, fixture and wrapper, completeness test, reporters. **Checkpoint 1: catalogue green on CI by end of day, else UI stops until it is** |
-| D6 Mon 12-21 | Real red and green PR runs, findings JSON; hold-out reveal and single scoring; Leak Lab shell |
+| D5 Fri 12-18 | Data-driven vendors, fixture and wrapper, completeness test, reporters, catalogue run and scoring workflow. **Checkpoint 1: catalogue job green on CI by end of day, else UI stops until it is** |
+| D6 Mon 12-21 | Real red and green PR runs, evidence pull; hold-out reveal and single scoring; Leak Lab shell |
 | D7 Tue 12-22 | Matrix, inspector, Proof, paste box, site tests. **Checkpoint 2: code complete by end of day or take the next trigger** |
 | D8 Wed 12-23 | README with limits and related-tools table, review fixes, code complete |
 | Sun 12-27 | Recording, hold-out follow-ups, Markus's human checks, freeze entry in the README (is post-v1 work inside the budget?) |
