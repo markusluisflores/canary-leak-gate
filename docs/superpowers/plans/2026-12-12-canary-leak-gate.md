@@ -66,7 +66,7 @@ Failure modes the spec implies but no task's own happy-path tests would reach, m
 | D2 Tue 12-15 | 2 |
 | D3 Wed 12-16 | 3, 4 |
 | D4 Thu 12-17 | 5, 6 |
-| D5 Fri 12-18 | 7, 8, 9, 10 steps 1 to 3 (catalogue run, scoring, `catalogue.yml`). **Checkpoint 1 (end of day): the catalogue job is green on CI, else UI stops.** D5 is the heaviest day; if behind at midday take the first two triggered cuts |
+| D5 Fri 12-18 | 7, 8, 9, 10 steps 1 to 3 (catalogue run, scoring, `catalogue.yml`). **Checkpoint 1 (end of day): the `catalogue` workflow is green on CI, else UI stops.** (`catalogue` is deliberately not a required PR check, because it is slow; it is checked by hand at this checkpoint and becomes required after Task 10.) D5 is the heaviest day; if behind at midday take the first two triggered cuts |
 | D6 Mon 12-21 | 10 steps 4 to 6 (red and green runs, evidence), 11, 12 (shell) |
 | D7 Tue 12-22 | 12 (matrix, inspector), 13, 14. **Checkpoint 2: code complete or take the next triggered cut** |
 | D8 Wed 12-23 | 15, review fixes, code complete |
@@ -89,7 +89,7 @@ One executor session is created when this plan is approved (`session-handoff-sta
 **Interfaces:**
 - Produces: root scripts `npm run lint`, `typecheck`, `test` (Vitest), `e2e` (Playwright), `build`; required CI check names `lint-and-typecheck`, `test`, `e2e`, `audit`, `codeql`; Vitest config `include: ['**/*.test.ts']`, `exclude: ['**/*.spec.ts', '**/node_modules/**']` so Playwright specs never run under Vitest, and a CI job `e2e` that runs `npx playwright install --with-deps chromium` then `npm run e2e`; `.nvmrc` pinned to the current active LTS (verify with `node -v` on the runner).
 
-- [ ] **Step 1:** Follow `nodejs-quality-baseline.md` sections 1 to 9 and the `github-setup` templates; replace placeholders; ci.yml runs `npm ci`, eslint, `tsc --noEmit`, `vitest run`, `npm audit --audit-level=high`, and an `e2e` job (Playwright, Chromium; passes vacuously until the first spec exists). Use `cicd-standards` before writing workflows.
+- [ ] **Step 1:** Follow `nodejs-quality-baseline.md` sections 1 to 9 and the `github-setup` templates; replace placeholders; ci.yml runs `npm ci`, eslint, `tsc --noEmit`, `vitest run`, `npm audit --audit-level=high`, and an `e2e` job (Playwright, Chromium; run as `playwright test --pass-with-no-tests` until the first spec exists; `playwright.config.ts` at the root sets `testMatch: '**/*.spec.ts'` across `packages/*` and `apps/*`, project Chromium only). Use `cicd-standards` before writing workflows.
 - [ ] **Step 2:** Local-device-path rule: add a gitleaks custom rule matching both `C:\\Users\\[^\\]+\\` (case-insensitive) and `/[a-zA-Z]/Users/[^/]+/`. Test: stage a file containing each rendering and confirm the pre-commit hook blocks it; unstage.
 - [ ] **Step 3:** `pages.yml` deploys `apps/site/dist` from `main` (empty placeholder page now). Manual trigger: `gh workflow run pages.yml`.
 - [ ] **Step 4:** Add the five CI check names to `main` branch protection (`gh api` PUT, `required_status_checks.contexts`), `strict: true`.
@@ -205,7 +205,7 @@ One executor session is created when this plan is approved (`session-handoff-sta
 **Branch:** `feat/reporters`. **Files:** Create `packages/fixture/src/report/json.ts`, `summary.ts`, `annotations.ts`, `findings.schema.json` (seed 7.3 plus `catalogue_results`); Test `packages/fixture/test/report.test.ts`.
 
 **Interfaces:**
-- Produces: `type RunInput = {runId: string; gitSha: string; ciRunUrl: string; canaries: Canary[]; requests: RequestRecord[]; violations: Violation[]; catalogueResults?: CatalogueResult[]}`; `type FindingsJson` (the schema-validated shape, seed 7.3, with `catalogue_results`); `toFindingsJson(run: RunInput): FindingsJson`; `toJobSummary(f: FindingsJson): string` (markdown table, under 1 MiB); `toAnnotations(f: FindingsJson): string[]` (`::error title=host data-type transform::...`, capped at 10, with a final "N more in the job summary" line).
+- Produces: `type RunInput = {runId: string; gitSha: string; ciRunUrl: string; canaries: Canary[]; requests: RequestRecord[]; violations: Violation[]; catalogueResults?: CatalogueResult[]}`; `type CatalogueResult = {entryId: string; kind: 'leak'|'control'|'blind_spot'|'unrealisable'; expected: 'finding'|'none'|'miss'; actual: 'finding'|'none'; result: 'pass'|'fail'}`; `type FindingsJson` (the schema-validated shape, seed 7.3, with `catalogue_results`); `toFindingsJson(run: RunInput): FindingsJson`; `toJobSummary(f: FindingsJson): string` (markdown table, under 1 MiB); `toAnnotations(f: FindingsJson): string[]` (`::error title=host data-type transform::...`, capped at 10, with a final "N more in the job summary" line).
 
 - [ ] **Step 1:** Failing tests: `findings JSON validates against the schema`; `annotation cap is 10 plus an overflow line`; `summary names host, type and transform`; `schema rejects a finding with no request id`.
 - [ ] **Step 2:** Run; FAIL. Implement; PASS. Commit `feat(reporters): add findings JSON, job summary and annotations`.
@@ -263,7 +263,7 @@ One executor session is created when this plan is approved (`session-handoff-sta
 
 **Branch:** `test/site-evidence`. **Files:** Create `apps/site/test/{egress,numbers,viewport,links}.spec.ts`, a test-only build without the CSP meta (`vite build --mode nocsp`).
 
-- [ ] **Step 1:** Failing tests: `every request goes to the site's own origin (normal and no-CSP builds)`; `securitypolicyviolation count is 0 in the normal build`; `no navigation leaves the origin`; `meta policy string equals the design doc string exactly and is the first head element`; `paste box and page persist nothing (storage, IndexedDB, Cache Storage empty)`; `rendered Proof and banner numbers equal values computed from the findings JSON (AC10)`; `60-second elements are inside 1366x650 without scrolling and one click flips the banner (AC14)`; `each 10-minute item is within 2 clicks`; scheduled-only job: `external links return non-error status`.
+- [ ] **Step 1:** Failing tests: `every request goes to the site's own origin (normal and no-CSP builds)`; `securitypolicyviolation count is 0 in the normal build`; `no navigation leaves the origin`; `meta policy string equals the design doc string exactly and is the first head element`; `paste box and page persist nothing (storage, IndexedDB, Cache Storage empty)`; `rendered Proof and banner numbers equal values computed from the findings JSON (AC10)`; `Proof shows the hold-out first-scoring number equal to holdout-result.json (AC13)`; `60-second elements are inside 1366x650 without scrolling and one click flips the banner (AC14)`; `each 10-minute item is within 2 clicks`; scheduled-only job: `external links return non-error status`.
 - [ ] **Step 2:** Run; FAIL where unmet; fix the site, not the test; PASS. Commit `test(site): add egress, numbers and reachability tests`.
 
 ## Task 15: README, limits, related tools and freeze

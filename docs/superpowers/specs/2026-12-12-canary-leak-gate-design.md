@@ -158,7 +158,7 @@ Seed AC1 to AC12 and AC13 to AC17 stand with the reviewer amendments, except:
 | Day | Work |
 |---|---|
 | D1 Mon 12-14 | Task 0: toolchain bootstrap (Husky, commitlint, ESLint, Prettier, gitleaks, CI, CodeQL, empty Pages deploy); committed catalogue schema and dispatch prompt; blind catalogue dispatch; catalogue PR; hold-out hash committed, file handed to Markus; `v2-ideas.md` |
-| D2 Tue 12-15 | Capture spike and `capture-matrix.md`; demo app skeleton |
+| D2 Tue 12-15 | Capture spike and `capture-matrix.md` |
 | D3 Wed 12-16 | Core: normalisers, decoders, hash needles |
 | D4 Thu 12-17 | Core: matcher, spans and chains, property and noise tests; policy schema and evaluator |
 | D5 Fri 12-18 | Data-driven vendors, fixture and wrapper, completeness test, reporters, catalogue run and scoring workflow. **Checkpoint 1: catalogue job green on CI by end of day, else UI stops until it is** |
