@@ -1,4 +1,4 @@
-# Canary Leak Gate (working folder: canary-run)
+# Canary Leak Gate
 
 A Playwright fixture that plants unique canary personal data (email, phone, SIN-format number, postal code, name) into end-to-end flows and fails CI if any of it reaches a host that `privacy.policy.yml` does not allow, including hashed or encoded forms of normalised values. The detector is an isomorphic TypeScript core, so the same code powers a static site on GitHub Pages: Leak Lab, Bring your own HAR, and Proof. Portfolio project for full-stack, SDET-to-AI and AI-engineer applications.
 
@@ -6,7 +6,7 @@ Global workflow rules live in `~/.claude/CLAUDE.md` and apply here automatically
 
 ## Status
 
-Decided 2026-12-12 (Markus): Canary Run is the pick; project name **Canary Leak Gate** (GitHub `markusluisflores/canary-leak-gate`, public, MIT; the local folder keeps the name `canary-run`); **weekends do not count** (8 build days, Mon 2026-12-14 to Wed 2026-12-23, freeze Sun 2026-12-27); **Bring-your-own-HAR is out of v1**; the seed review counts as the T2 consult, with the sealed hold-out and recall-by-category headline accepted; front end is **Vite + React + TypeScript**. Design brainstorm and plan are in progress on `docs/` branches; nothing is implemented and no dependencies are installed (the brainstorming gate blocks that until the design is approved). Seed: `docs/requirements-seed.md`. `(proposal)`, `(consult)` and `(reviewer)` items in the seed are not settled until Markus approves them.
+Decided 2026-12-12 (Markus): Canary Run is the pick; project name **Canary Leak Gate** (GitHub `markusluisflores/canary-leak-gate`, public, MIT; the local folder is `C:\ClaudeProjects\canary-leak-gate`, renamed from `canary-run` on 2026-12-12); **weekends do not count** (8 build days, Mon 2026-12-14 to Wed 2026-12-23, freeze Sun 2026-12-27); **Bring-your-own-HAR is out of v1**; the seed review counts as the T2 consult, with the sealed hold-out and recall-by-category headline accepted; front end is **Vite + React + TypeScript**. Design brainstorm and plan are in progress on `docs/` branches; nothing is implemented and no dependencies are installed (the brainstorming gate blocks that until the design is approved). Seed: `docs/requirements-seed.md`. `(proposal)`, `(consult)` and `(reviewer)` items in the seed are not settled until Markus approves them.
 
 ## Constraints
 
