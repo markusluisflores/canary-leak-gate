@@ -2,7 +2,7 @@
 
 > **Status:** **approved by Markus, 2026-12-12** ("Opus for the catalogue, approve the design"). Supersedes the open items of `docs/requirements-seed.md`; where this file and the seed disagree, this file wins. The seed stays the reference for detector detail (sections 4.1 to 4.8, 5, 6): this design restates only what it changes or decides.
 > **Tier:** Standard. **T2 applies** (the catalogue is a self-authored oracle); the Opus seed review (seed section 15) counts as the one T2 consult, on the condition that the sealed hold-out and by-category headline are in v1 (they are, section 6).
-> **Name:** Canary Leak Gate. GitHub repo `markusluisflores/canary-leak-gate`; the local folder keeps the name `canary-run`.
+> **Name:** Canary Leak Gate. GitHub repo `markusluisflores/canary-leak-gate`; the local folder is `C:\ClaudeProjects\canary-leak-gate` (renamed from `canary-run` on 2026-12-12).
 
 Attribution: **(user)** is Markus's own decision, not reopened. **(call)** is my call for Markus to check. Everything else is derived from those.
 
