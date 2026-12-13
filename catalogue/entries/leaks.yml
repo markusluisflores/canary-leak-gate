@@ -1,0 +1,573 @@
+# In-scope leaks: each must produce a finding on its expected host.
+# Transforms apply to the canary as typed. Values placed in a query string or path
+# are assumed to receive that part's own standard percent-encoding on placement.
+
+- id: leak-adpixel-meta-udem-image
+  kind: leak
+  category: vendor-shape
+  vendor: adpixel
+  dataType: email
+  transport: image
+  bodyType: none
+  part: query
+  partKey: "ud[em]"
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: sha256
+      args: { render: hex }
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: https://developers.facebook.com/docs/meta-pixel/advanced/advanced-matching
+  note: Meta-style image pixel carrying the trimmed, lowercased SHA-256 email in ud[em].
+
+- id: leak-adpixel-meta-udph-image
+  kind: leak
+  category: vendor-shape
+  vendor: adpixel
+  dataType: phone
+  transport: image
+  bodyType: none
+  part: query
+  partKey: "ud[ph]"
+  transform:
+    - op: digits_only
+    - op: prefix
+      args: { text: "1" }
+    - op: sha256
+      args: { render: hex }
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: https://developers.facebook.com/docs/meta-pixel/advanced/advanced-matching
+  note: Meta-style ud[ph], digits only with the country code, then SHA-256.
+
+- id: leak-adpixel-google-hashed-email
+  kind: leak
+  category: vendor-shape
+  vendor: adpixel
+  dataType: email
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: sha256
+      args: { render: hex }
+    - op: json
+      args:
+        path: conversionAdjustments.userIdentifiers.hashedEmail
+        extra: { userIdentifierSource: FIRST_PARTY }
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: https://developers.google.com/google-ads/api/docs/conversions/upload-online
+  note: Google enhanced-conversions shape with a normalised SHA-256 hashedEmail inside userIdentifiers.
+
+- id: leak-aichat-system-prompt-email
+  kind: leak
+  category: vendor-shape
+  vendor: aichat
+  dataType: email
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: trim
+    - op: prefix
+      args: { text: "You are Helpbot for Prequal. The applicant on this page entered the email " }
+    - op: suffix
+      args: { text: " in the pre-qualification form. Address them by it." }
+    - op: chat
+      args: { role: system }
+  expected: finding
+  expectedHost: chat.helpbot.localhost
+  source: https://developers.openai.com/api/reference/resources/chat
+  note: The form email copied into the chat widget's system prompt of a chat-completion body.
+
+- id: leak-errorreporter-breadcrumb-phone
+  kind: leak
+  category: vendor-shape
+  vendor: errorreporter
+  dataType: phone
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: digits_only
+    - op: group
+      args: { sizes: [3, 3, 4], separator: "-" }
+    - op: prefix
+      args: { text: "input[name=phone] value changed to " }
+    - op: json
+      args:
+        path: breadcrumbs.values.message
+        extra: { type: default, category: ui.input, level: info }
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: https://develop.sentry.dev/sdk/data-model/event-payloads/breadcrumbs/
+  note: Sentry-style breadcrumb whose message records the dashed phone number.
+
+- id: leak-analytics-email-beacon-string
+  kind: leak
+  category: structure
+  vendor: analytics
+  dataType: email
+  transport: sendBeacon
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: json
+      args:
+        path: traits.email
+        extra: { event: identify }
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Identify event with the lowercased email, sent as a string beacon.
+
+- id: leak-analytics-email-beacon-blob
+  kind: leak
+  category: body-type
+  vendor: analytics
+  dataType: email
+  transport: sendBeacon
+  bodyType: blob
+  part: body
+  partKey: ""
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: json
+      args:
+        path: traits.email
+        extra: { event: identify }
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: The same identify event as the string beacon, sent as a Blob beacon.
+
+- id: leak-sessionreplay-fetch-blob-postal
+  kind: leak
+  category: body-type
+  vendor: sessionreplay
+  dataType: postal
+  transport: fetch
+  bodyType: blob
+  part: body
+  partKey: ""
+  transform:
+    - op: json
+      args:
+        path: events.data.text
+        extra: { source: input }
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: Replay input event with the postal code as typed, posted by fetch with a Blob body.
+
+- id: leak-analytics-urlencoded-base64-token
+  kind: leak
+  category: encoded
+  vendor: analytics
+  dataType: name
+  transport: xhr
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: name_part
+      args: { part: full }
+    - op: base64
+    - op: url_encode
+    - op: prefix
+      args: { text: "token=" }
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Full name as padded standard base64, then percent-encoded, in a token body.
+
+- id: leak-sessionreplay-json-unicode-at
+  kind: leak
+  category: escaping
+  vendor: sessionreplay
+  dataType: email
+  transport: xhr
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: json
+      args:
+        path: snapshot.node.value
+        extra: { type: 3 }
+    - op: json_escape
+      args: { style: unicode }
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: DOM snapshot JSON with the typed email's @ written as @.
+
+- id: leak-analytics-json-in-query-phone
+  kind: leak
+  category: structure
+  vendor: analytics
+  dataType: phone
+  transport: image
+  bodyType: none
+  part: query
+  partKey: ctx
+  transform:
+    - op: digits_only
+    - op: prefix
+      args: { text: "+1" }
+    - op: json
+      args:
+        path: user.phone
+        extra: { page: /apply }
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: E.164 phone inside a JSON object carried in the ctx query parameter of an image hit.
+
+- id: leak-adpixel-base64-json-event-postal
+  kind: leak
+  category: embedded-base64
+  vendor: adpixel
+  dataType: postal
+  transport: fetchKeepalive
+  bodyType: urlsearchparams
+  part: body
+  partKey: e
+  transform:
+    - op: uppercase
+    - op: remove_spaces
+    - op: json
+      args:
+        path: event.user.zip
+        extra: { name: lead, value: 1 }
+    - op: base64
+      args: { url_safe: true, padding: false }
+    - op: form_field
+      args: { key: e }
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: Postal code inside a JSON event, URL-safe base64 without padding, as a form value.
+
+- id: leak-errorreporter-custom-header-email
+  kind: leak
+  category: header
+  vendor: errorreporter
+  dataType: email
+  transport: xhr
+  bodyType: none
+  part: header
+  partKey: X-Bugtrail-User
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: base64
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: Error reporter tags the user with a base64 email in a custom request header.
+
+- id: leak-sessionreplay-referer-email
+  kind: leak
+  category: header
+  vendor: sessionreplay
+  dataType: email
+  transport: fetch
+  bodyType: none
+  part: header
+  partKey: referer
+  transform:
+    - op: url_encode
+    - op: prefix
+      args: { text: "http://app.prequal.localhost/apply/step-2?email=" }
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: A GET form put the email in the page URL, which reaches the replay vendor in Referer.
+
+- id: leak-aichat-user-message-sin
+  kind: leak
+  category: ai-prompt
+  vendor: aichat
+  dataType: sin
+  transport: fetchKeepalive
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: prefix
+      args: { text: "Why was my application rejected? My SIN is " }
+    - op: chat
+      args: { role: user }
+  expected: finding
+  expectedHost: chat.helpbot.localhost
+  source: invented
+  note: The applicant pastes the SIN as typed into the chat widget.
+
+- id: leak-aichat-page-context-postal
+  kind: leak
+  category: ai-prompt
+  vendor: aichat
+  dataType: postal
+  transport: xhr
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: lowercase
+    - op: remove_spaces
+    - op: json
+      args:
+        path: page.form.postal_code
+        extra: { url: /apply }
+    - op: prefix
+      args: { text: "Page context: " }
+    - op: chat
+      args: { role: assistant }
+  expected: finding
+  expectedHost: chat.helpbot.localhost
+  source: invented
+  note: Page-context JSON with the lowercase postal code embedded in an assistant message.
+
+- id: leak-analytics-hex-name-arraybuffer
+  kind: leak
+  category: encoded
+  vendor: analytics
+  dataType: name
+  transport: sendBeacon
+  bodyType: arraybuffer
+  part: body
+  partKey: ""
+  transform:
+    - op: name_part
+      args: { part: joined }
+    - op: lowercase
+    - op: hex
+    - op: json
+      args:
+        path: uid
+        extra: { v: 2 }
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Lowercase firstlast as lowercase hex, inside JSON, sent as an ArrayBuffer beacon.
+
+- id: leak-errorreporter-hex-upper-postal
+  kind: leak
+  category: encoded
+  vendor: errorreporter
+  dataType: postal
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: uppercase
+    - op: hex
+      args: { uppercase: true }
+    - op: json
+      args:
+        path: extra.fingerprint
+        extra: { level: error }
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: Uppercase postal code with its space, as uppercase hex, in an error event's extra data.
+
+- id: leak-adpixel-sha1-phone-formdata
+  kind: leak
+  category: hashed
+  vendor: adpixel
+  dataType: phone
+  transport: xhr
+  bodyType: formdata
+  part: body
+  partKey: ph
+  transform:
+    - op: digits_only
+    - op: sha1
+      args: { render: base64 }
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: SHA-1 of the ten-digit phone, rendered base64, in a multipart text part named ph.
+
+- id: leak-analytics-md5-postal-file
+  kind: leak
+  category: hashed
+  vendor: analytics
+  dataType: postal
+  transport: fetchKeepalive
+  bodyType: file
+  part: body
+  partKey: ""
+  transform:
+    - op: lowercase
+    - op: remove_spaces
+    - op: md5
+      args: { render: hex_upper }
+    - op: json
+      args:
+        path: geo.zh
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Uppercase-hex MD5 of t2p1j9 inside JSON, posted as a File body.
+
+- id: leak-sessionreplay-sha512-lastname-query
+  kind: leak
+  category: hashed
+  vendor: sessionreplay
+  dataType: name
+  transport: sendBeacon
+  bodyType: none
+  part: query
+  partKey: lh
+  transform:
+    - op: name_part
+      args: { part: last }
+    - op: lowercase
+    - op: sha512
+      args: { render: base64url, padding: false }
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: Unpadded base64url SHA-512 of the lowercase last name in a beacon URL query.
+
+- id: leak-errorreporter-double-encoded-sin-path
+  kind: leak
+  category: encoded
+  vendor: errorreporter
+  dataType: sin
+  transport: image
+  bodyType: none
+  part: path
+  partKey: ""
+  transform:
+    - op: url_encode
+    - op: url_encode
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: SIN as typed, double percent-encoded, as a path segment of an error image hit.
+
+- id: leak-analytics-form-plus-name
+  kind: leak
+  category: encoded
+  vendor: analytics
+  dataType: name
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: full_name
+  transform:
+    - op: name_part
+      args: { part: full }
+    - op: form_field
+      args: { key: full_name }
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Full name as a form-encoded pair with + for the space, sent as a string body.
+
+- id: leak-analytics-postal-plain-query
+  kind: leak
+  category: plain
+  vendor: analytics
+  dataType: postal
+  transport: image
+  bodyType: none
+  part: query
+  partKey: zip
+  transform:
+    - op: lowercase
+    - op: remove_spaces
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Plain lowercase postal code without a space in a page-view query string.
+
+- id: leak-sessionreplay-email-uppercase-plain
+  kind: leak
+  category: plain
+  vendor: sessionreplay
+  dataType: email
+  transport: fetchKeepalive
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: trim
+    - op: uppercase
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: The trimmed email in upper case as a raw text body.
+
+- id: leak-sessionreplay-dashed-sin-json
+  kind: leak
+  category: structure
+  vendor: sessionreplay
+  dataType: sin
+  transport: sendBeacon
+  bodyType: blob
+  part: body
+  partKey: ""
+  transform:
+    - op: digits_only
+    - op: group
+      args: { sizes: [3, 3, 3], separator: "-" }
+    - op: json
+      args:
+        path: inputs.sin_confirm.value
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: Dashed SIN nested in replay input JSON, sent as a Blob beacon.
+
+- id: leak-adpixel-sha256-firstname-base64
+  kind: leak
+  category: hashed
+  vendor: adpixel
+  dataType: name
+  transport: fetch
+  bodyType: formdata
+  part: body
+  partKey: fn
+  transform:
+    - op: name_part
+      args: { part: first }
+    - op: lowercase
+    - op: sha256
+      args: { render: base64 }
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: Padded base64 SHA-256 of the lowercase first name as multipart field fn.
+
+- id: leak-errorreporter-sin-bare-digits-query
+  kind: leak
+  category: plain
+  vendor: errorreporter
+  dataType: sin
+  transport: fetch
+  bodyType: none
+  part: query
+  partKey: tag_ssn
+  transform:
+    - op: digits_only
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: Nine bare SIN digits as an error-event tag in the query string.

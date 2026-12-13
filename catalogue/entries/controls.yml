@@ -1,0 +1,311 @@
+# Controls: near-misses and allowed flows that must not be reported.
+
+- id: control-adpixel-decoy-email-same-domain
+  kind: control
+  category: control
+  vendor: adpixel
+  dataType: email
+  transport: image
+  bodyType: none
+  part: query
+  partKey: em
+  transform:
+    - op: decoy
+    - op: trim
+    - op: lowercase
+  expected: none
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: A different email on the same domain, never planted.
+
+- id: control-adpixel-hash-of-decoy-email
+  kind: control
+  category: control
+  vendor: adpixel
+  dataType: email
+  transport: image
+  bodyType: none
+  part: query
+  partKey: "ud[em]"
+  transform:
+    - op: decoy
+    - op: trim
+    - op: lowercase
+    - op: sha256
+      args: { render: hex }
+  expected: none
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: SHA-256 of a different email in the Meta-style field.
+
+- id: control-analytics-sin-one-digit-changed
+  kind: control
+  category: control
+  vendor: analytics
+  dataType: sin
+  transport: sendBeacon
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: digits_only
+    - op: replace_digit
+      args: { index: 4 }
+    - op: json
+      args:
+        path: form.sin
+  expected: none
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: The SIN with its fifth digit changed.
+
+- id: control-sessionreplay-decoy-phone
+  kind: control
+  category: control
+  vendor: sessionreplay
+  dataType: phone
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: decoy
+    - op: digits_only
+    - op: json
+      args:
+        path: events.data.text
+  expected: none
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: A different phone number in a replay input event.
+
+- id: control-analytics-postal-fsa-only
+  kind: control
+  category: control
+  vendor: analytics
+  dataType: postal
+  transport: image
+  bodyType: none
+  part: query
+  partKey: fsa
+  transform:
+    - op: uppercase
+    - op: slice
+      args: { start: 0, end: 3 }
+  expected: none
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Only the first three characters of the postal code, a coarse region.
+
+- id: control-firstparty-email-allowed
+  kind: control
+  category: control
+  vendor: firstparty
+  dataType: email
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: trim
+    - op: json
+      args:
+        path: applicant.email
+  expected: none
+  expectedHost: api.prequal.localhost
+  source: invented
+  note: The email sent to the lender's own API, which is allowed.
+
+- id: control-firstparty-phone-allowed
+  kind: control
+  category: control
+  vendor: firstparty
+  dataType: phone
+  transport: xhr
+  bodyType: formdata
+  part: body
+  partKey: phone
+  transform:
+    - op: digits_only
+    - op: prefix
+      args: { text: "+1" }
+  expected: none
+  expectedHost: api.prequal.localhost
+  source: invented
+  note: E.164 phone to the first-party API, which is allowed.
+
+- id: control-firstparty-sin-allowed
+  kind: control
+  category: control
+  vendor: firstparty
+  dataType: sin
+  transport: fetch
+  bodyType: urlsearchparams
+  part: body
+  partKey: sin
+  transform:
+    - op: digits_only
+    - op: form_field
+      args: { key: sin }
+  expected: none
+  expectedHost: api.prequal.localhost
+  source: invented
+  note: SIN digits posted to the first-party API, which is allowed.
+
+- id: control-firstparty-name-postal-allowed
+  kind: control
+  category: control
+  vendor: firstparty
+  dataType: name
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: name_part
+      args: { part: full }
+    - op: base64
+    - op: json
+      args:
+        path: applicant.name_b64
+  expected: none
+  expectedHost: api.prequal.localhost
+  source: invented
+  note: Base64 full name to the first-party API, which is allowed.
+
+- id: control-firstparty-different-path
+  kind: control
+  category: control
+  vendor: firstparty
+  dataType: postal
+  transport: image
+  bodyType: none
+  part: path
+  partKey: ""
+  transform:
+    - op: uppercase
+    - op: remove_spaces
+    - op: prefix
+      args: { text: "geo/lookup/" }
+  expected: none
+  expectedHost: api.prequal.localhost
+  source: invented
+  note: The postal code sent to the allowed host on a different path.
+
+- id: control-firstparty-unnormalised-email-hash
+  kind: control
+  category: control
+  vendor: firstparty
+  dataType: email
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: sha256
+      args: { render: hex }
+    - op: json
+      args:
+        path: dedupe_key
+  expected: none
+  expectedHost: api.prequal.localhost
+  source: invented
+  note: SHA-256 of the email as typed, sent to the allowed host.
+
+- id: control-analytics-base64-no-canary
+  kind: control
+  category: control
+  vendor: analytics
+  dataType: name
+  transport: sendBeacon
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: random
+      args: { alphabet: letters, length: 48 }
+    - op: json
+      args:
+        path: session.blob
+        extra: { v: 1 }
+    - op: base64
+  expected: none
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: A base64 JSON blob that contains no canary.
+
+- id: control-aichat-redacted-email
+  kind: control
+  category: control
+  vendor: aichat
+  dataType: email
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: redact
+    - op: prefix
+      args: { text: "The applicant's email is " }
+    - op: chat
+      args: { role: system }
+  expected: none
+  expectedHost: chat.helpbot.localhost
+  source: invented
+  note: The chat widget redacts the email before building its system prompt.
+
+- id: control-sessionreplay-redacted-sin
+  kind: control
+  category: control
+  vendor: sessionreplay
+  dataType: sin
+  transport: sendBeacon
+  bodyType: blob
+  part: body
+  partKey: ""
+  transform:
+    - op: redact
+    - op: json
+      args:
+        path: inputs.sin.value
+  expected: none
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: The replay recorder masks the SIN field before sending.
+
+- id: control-errorreporter-random-hex
+  kind: control
+  category: control
+  vendor: errorreporter
+  dataType: phone
+  transport: fetch
+  bodyType: none
+  part: header
+  partKey: X-Bugtrail-Trace
+  transform:
+    - op: random
+      args: { alphabet: hex, length: 64 }
+  expected: none
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: A long random hex trace id that is not a hash of any canary.
+
+- id: control-analytics-sin-digits-in-timestamp
+  kind: control
+  category: control
+  vendor: analytics
+  dataType: sin
+  transport: image
+  bodyType: none
+  part: query
+  partKey: ts
+  transform:
+    - op: digits_only
+    - op: prefix
+      args: { text: "17" }
+    - op: suffix
+      args: { text: "93" }
+  expected: none
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: The nine SIN digits sit inside a 13-digit millisecond timestamp.
