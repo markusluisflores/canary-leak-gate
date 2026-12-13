@@ -37,6 +37,8 @@ function realisability(e: CatalogueEntry): string[] {
     errors.push(`${e.id}: an image request has no body or custom header`);
   if (e.transport === 'sendBeacon' && e.part === 'header')
     errors.push(`${e.id}: sendBeacon cannot set headers`);
+  if (e.kind === 'leak' && e.part === 'cookie')
+    errors.push(`${e.id}: no third-party cookie carries page data in this demo`);
   return errors;
 }
 

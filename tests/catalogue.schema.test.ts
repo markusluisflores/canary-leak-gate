@@ -93,6 +93,12 @@ describe('entry schema', () => {
     expect(validateEntries([leak('a', { expected: 'none' })])).not.toEqual([]);
   });
 
+  it('rejects a leak no browser setup here can produce', () => {
+    expect(validateEntries([leak('a', { transport: 'image', part: 'header' })])).not.toEqual([]);
+    expect(validateEntries([leak('a', { part: 'body' })])).not.toEqual([]);
+    expect(validateEntries([leak('a', { part: 'cookie' })])).not.toEqual([]);
+  });
+
   it('allows an extra channel only on blind spots and unrealisable entries', () => {
     expect(validateEntries([leak('a', { via: 'webSocket' })])).not.toEqual([]);
     expect(
