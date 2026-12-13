@@ -43,6 +43,7 @@ flowchart TD
 
     subgraph SystemBoundary["Canary Leak Gate"]
         Catalogue["**Catalogue**<br/>YAML data<br/>entries the vendors interpret"]:::container
+        Policy["**Policy**<br/>privacy.policy.yml and JSON Schema<br/>which hosts may receive what"]:::container
         Demo["**Demo app**<br/>Node on *.localhost<br/>form, API, mock vendors"]:::container
         Fixture["**Fixture**<br/>Playwright<br/>capture, gate, reporters"]:::container
         Core["**Core**<br/>isomorphic TypeScript<br/>matcher and policy"]:::container
@@ -54,6 +55,7 @@ flowchart TD
     end
 
     Catalogue -->|"YAML: transforms as data"| Demo
+    Policy -->|"YAML: allow rules"| Core
     Demo -->|"HTTP on loopback: page and vendor requests"| Fixture
     Fixture -->|"function call: request records"| Core
     Fixture -->|"findings JSON, committed by a manual pull"| Site
