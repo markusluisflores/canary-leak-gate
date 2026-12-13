@@ -1,0 +1,15 @@
+title = "canary-leak-gate"
+
+[extend]
+useDefault = true
+
+# This repository is public: a path under a developer's home directory leaks a user name.
+[[rules]]
+id = "windows-device-path"
+description = "Local Windows user-profile path (backslash, escaped or forward-slash form)"
+regex = '''(?i)[a-z]:[\\/]{1,2}users[\\/]{1,2}[^\\/\r\n"'<>]+[\\/]'''
+
+[[rules]]
+id = "msys-device-path"
+description = "Local Git Bash, WSL, Cygwin or editor-URI user-profile path"
+regex = '''(?i)(?:^|-i|file://|/file|[\\/]{1,2}(?:mnt|cygdrive)|[^a-z0-9_.}\\-])[\\/]{1,2}[a-z][\\/]{1,2}users[\\/]{1,2}[^\\/\r\n"'<>]+[\\/]'''

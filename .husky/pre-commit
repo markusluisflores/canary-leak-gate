@@ -1,0 +1,3 @@
+gitleaks git --pre-commit --staged --redact --verbose
+npx lint-staged
+npm run typecheck

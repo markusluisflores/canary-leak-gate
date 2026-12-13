@@ -8,5 +8,19 @@
       "Bash(npx eslint *)",
       "Bash(npx prettier *)"
     ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/prettier-file.ps1",
+            "statusMessage": "Formatting..."
+          }
+        ]
+      }
+    ]
   }
 }
