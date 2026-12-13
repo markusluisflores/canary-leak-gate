@@ -1,0 +1,11 @@
+# Hand-written documents and the blind-authored catalogue are never reformatted
+# (the hold-out file is verified by SHA-256, so its bytes must not change).
+docs/
+catalogue/
+CLAUDE.md
+v2-ideas.md
+dist/
+coverage/
+playwright-report/
+test-results/
+package-lock.json

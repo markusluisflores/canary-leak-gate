@@ -1,0 +1,31 @@
+# CodeQL static application security testing (SAST)
+# Secrets required: none — uses the built-in GITHUB_TOKEN via the permissions block
+# Manual trigger: gh workflow run codeql.yml
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '30 5 * * 1' # weekly Monday scan catches newly published query packs
+  workflow_dispatch:
+
+jobs:
+  codeql:
+    # The job name is the required status check name on main.
+    name: codeql
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Initialise CodeQL for JavaScript and TypeScript
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+      - name: Analyse the code
+        uses: github/codeql-action/analyze@v4
