@@ -1,6 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { validateCatalogue, validateEntries } from '../scripts/validate-catalogue';
@@ -152,5 +154,47 @@ describe('validateCatalogue', () => {
     const dir = catalogue(12, 8);
     writeFileSync(join(dir, 'entries', 'dup.yml'), stringify([leak('leak-0')]));
     expect(validateCatalogue(dir).errors.join(' ')).toContain('duplicate');
+  });
+});
+
+describe('validate-catalogue CLI', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, ['--import', 'tsx', 'scripts/validate-catalogue.ts', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+
+  function file(entries: unknown[]): string {
+    const dir = mkdtempSync(join(tmpdir(), 'cli-'));
+    dirs.push(dir);
+    const path = join(dir, 'set.yml');
+    writeFileSync(path, stringify(entries));
+    return path;
+  }
+
+  it('validates one file given with --file', () => {
+    const result = run('--file', file([leak('made-up-a'), leak('made-up-b')]));
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('2 entries: ok');
+  });
+
+  it.each([
+    ['an empty path', ['--file', '']],
+    ['no path', ['--file']],
+    ['an unknown argument', ['--fil', 'x.yml']],
+    ['a bare path', ['x.yml']],
+    ['an extra argument', ['--file', 'x.yml', 'y.yml']],
+  ])('fails on %s', (_name, args) => {
+    const result = run(...args);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('usage');
+  });
+
+  it('fails on a duplicate id in --file mode without printing it', () => {
+    const result = run('--file', file([leak('made-up-twin'), leak('made-up-twin')]));
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('duplicate');
+    expect(result.stdout + result.stderr).not.toContain('made-up-twin');
   });
 });

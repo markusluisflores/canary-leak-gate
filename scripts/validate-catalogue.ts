@@ -107,18 +107,30 @@ export function validateCatalogue(dir: string): { ok: boolean; errors: string[] 
   return { ok: errors.length === 0, errors };
 }
 
+/** Messages here never name an id: --file is run on the sealed set. */
+function validateFile(path: string): { summary: string; errors: string[] } {
+  const entries: unknown = parse(readFileSync(path, 'utf8'));
+  const errors = validateEntries(entries);
+  const list = Array.isArray(entries) ? (entries as Partial<CatalogueEntry>[]) : [];
+  if (!errors.length && new Set(list.map((e) => e.id)).size !== list.length)
+    errors.push('duplicate id in the file');
+  return { summary: `${list.length} entries`, errors };
+}
+
+function run(args: string[]): { summary: string; errors: string[] } {
+  const [flag, path] = args;
+  if (!args.length)
+    return {
+      summary: 'catalogue',
+      errors: validateCatalogue(join(here, '..', 'catalogue')).errors,
+    };
+  if (args.length === 2 && flag === '--file' && path) return validateFile(path);
+  return { summary: '', errors: ['usage: validate-catalogue.ts [--file <path>]'] };
+}
+
 // CLI: validate the repository catalogue, or one file with --file (used for the sealed set).
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [flag, path] = process.argv.slice(2);
-  let errors: string[];
-  let summary = 'catalogue';
-  if (flag === '--file' && path) {
-    const entries: unknown = parse(readFileSync(path, 'utf8'));
-    errors = validateEntries(entries);
-    summary = `${Array.isArray(entries) ? entries.length : 0} entries`;
-  } else {
-    errors = validateCatalogue(join(here, '..', 'catalogue')).errors;
-  }
+  const { summary, errors } = run(process.argv.slice(2));
   process.stdout.write(errors.length ? `${errors.join('\n')}\n` : `${summary}: ok\n`);
   process.exitCode = errors.length ? 1 : 0;
 }
