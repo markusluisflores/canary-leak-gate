@@ -6,6 +6,7 @@
 git clone https://github.com/markusluisflores/canary-leak-gate.git
 cd canary-leak-gate
 npm ci
+npx playwright install chromium
 npm test
 ```
 

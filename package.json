@@ -17,8 +17,11 @@
     "prepare": "husky"
   },
   "lint-staged": {
-    "*.{ts,tsx,mjs,js}": "eslint --fix",
-    "*": "prettier --write --ignore-unknown"
+    "*.{ts,tsx,mjs,js}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "!(*.{ts,tsx,mjs,js})": "prettier --write --ignore-unknown"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
