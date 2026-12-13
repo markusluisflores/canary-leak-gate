@@ -211,7 +211,7 @@
   expected: finding
   expectedHost: replay.sessioncam.localhost
   source: invented
-  note: DOM snapshot JSON with the typed email's @ written as @.
+  note: DOM snapshot JSON with the typed email's @ written as \u0040.
 
 - id: leak-analytics-json-in-query-phone
   kind: leak

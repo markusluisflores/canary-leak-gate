@@ -27,6 +27,23 @@ const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(join(here, '..', 'catalogue', 'schema.json'), 'utf8'));
 const validate = new Ajv({ allErrors: true, strict: false }).compile(schema);
 
+/** The host of each vendor, as in the table in catalogue/DISPATCH.md. */
+const VENDOR_HOSTS: Record<string, string> = {
+  firstparty: 'api.prequal.localhost',
+  analytics: 'analytics.metricly.localhost',
+  adpixel: 'pixel.adco.localhost',
+  sessionreplay: 'replay.sessioncam.localhost',
+  errorreporter: 'errors.bugtrail.localhost',
+  aichat: 'chat.helpbot.localhost',
+};
+
+function vendorHost(e: CatalogueEntry): string[] {
+  const host = VENDOR_HOSTS[e.vendor];
+  return e.expectedHost === host
+    ? []
+    : [`${e.id}: expectedHost for vendor "${e.vendor}" must be ${host}`];
+}
+
 /** Combinations no browser can produce; blind spots may describe them. */
 function realisability(e: CatalogueEntry): string[] {
   if (e.kind === 'blind_spot' || e.kind === 'unrealisable') return [];
@@ -50,7 +67,7 @@ export function validateEntries(entries: unknown): string[] {
       return `${err.instancePath || '/'} ${err.message} ${extra}`.trim();
     });
   }
-  return (entries as CatalogueEntry[]).flatMap(realisability);
+  return (entries as CatalogueEntry[]).flatMap((e) => [...vendorHost(e), ...realisability(e)]);
 }
 
 function load(dir: string, errors: string[]): CatalogueEntry[] {

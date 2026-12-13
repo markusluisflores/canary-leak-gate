@@ -99,6 +99,18 @@ describe('entry schema', () => {
     expect(validateEntries([leak('a', { part: 'cookie' })])).not.toEqual([]);
   });
 
+  it('rejects an expectedHost that is not the vendor host, for every kind', () => {
+    const wrong = { expectedHost: 'pixel.adco.localhost' };
+    const entries = [
+      leak('a', wrong),
+      leak('b', { ...control('b'), ...wrong }),
+      leak('c', { ...wrong, kind: 'blind_spot', category: 'blind-spot', expected: 'miss' }),
+      leak('d', { ...wrong, kind: 'unrealisable', category: 'blind-spot', expected: 'miss' }),
+    ];
+    for (const entry of entries)
+      expect(validateEntries([entry]).join(' ')).toContain('expectedHost');
+  });
+
   it('allows an extra channel only on blind spots and unrealisable entries', () => {
     expect(validateEntries([leak('a', { via: 'webSocket' })])).not.toEqual([]);
     expect(

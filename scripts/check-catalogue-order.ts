@@ -4,13 +4,16 @@ import { fileURLToPath } from 'node:url';
 
 const REQUIRED = ['catalogue/DISPATCH.md', 'catalogue/entries', 'catalogue/holdout.sha256'];
 
-/** The first commit that touched a path, oldest first, or undefined. */
-function firstCommit(cwd: string, path: string): string | undefined {
-  const out = execFileSync('git', ['log', '--reverse', '--topo-order', '--format=%H', '--', path], {
+/** Rewriting the hold-out hash after the detector exists would unseal it. */
+const FROZEN = 'catalogue/holdout.sha256';
+
+/** Commits that touched a path, newest first; no commit precedes its own descendants. */
+function commits(cwd: string, path: string, ...flags: string[]): string[] {
+  const out = execFileSync('git', ['log', '--topo-order', '--format=%H', ...flags, '--', path], {
     cwd,
     encoding: 'utf8',
   });
-  return out.split('\n')[0] || undefined;
+  return out.split('\n').filter(Boolean);
 }
 
 function isAncestor(cwd: string, a: string, b: string): boolean {
@@ -22,17 +25,21 @@ function isAncestor(cwd: string, a: string, b: string): boolean {
   }
 }
 
-/** The catalogue must be committed strictly before the first detector commit (AC1). */
+/** The catalogue must be committed strictly before every detector commit (AC1). */
 export function checkOrder(cwd: string = process.cwd()): { ok: boolean; detail: string } {
-  const core = firstCommit(cwd, 'packages/core');
-  if (!core) return { ok: true, detail: 'no packages/core commit yet' };
+  // --full-history: history simplification would hide commits made on merged side branches.
+  const core = commits(cwd, 'packages/core', '--full-history');
+  if (!core.length) return { ok: true, detail: 'no packages/core commit yet' };
   for (const path of REQUIRED) {
-    const commit = firstCommit(cwd, path);
+    const history = commits(cwd, path);
+    // The frozen hash counts from its last change, the other paths from their first.
+    const commit = path === FROZEN ? history[0] : history.at(-1);
     if (!commit) return { ok: false, detail: `${path} has never been committed` };
-    if (commit === core || !isAncestor(cwd, commit, core))
-      return { ok: false, detail: `${path} (${commit}) does not precede packages/core (${core})` };
+    const early = core.find((c) => c === commit || !isAncestor(cwd, commit, c));
+    if (early)
+      return { ok: false, detail: `${path} (${commit}) does not precede packages/core (${early})` };
   }
-  return { ok: true, detail: `catalogue precedes packages/core (${core})` };
+  return { ok: true, detail: `catalogue precedes all ${core.length} packages/core commits` };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

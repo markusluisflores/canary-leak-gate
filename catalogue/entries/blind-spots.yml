@@ -75,12 +75,10 @@
   transform:
     - op: name_part
       args: { part: full }
-    - op: json
-      args:
-        path: u.n
     - op: base64
     - op: hex
     - op: base64
+    - op: hex
   expected: miss
   expectedHost: analytics.metricly.localhost
   source: invented
@@ -220,7 +218,8 @@
     - op: json
       args:
         path: context.form.postal
-        extra: { release: "prequal-web@4.12.0", environment: production, platform: javascript }
+    - op: prefix
+      args: { text: "Form validation error: " }
     - op: base64
     - op: mime_linebreaks
   expected: miss

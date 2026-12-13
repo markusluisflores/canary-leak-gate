@@ -79,14 +79,14 @@
     - op: prefix
       args: { text: "1" }
     - op: group
-      args: { sizes: [1, 3, 3, 4], separator: "." }
+      args: { sizes: [4, 4, 3], separator: "." }
     - op: json
       args:
         path: events.data.text
   expected: finding
   expectedHost: replay.sessioncam.localhost
   source: invented
-  note: Phone as 1.403.555.0142, dotted with the country code.
+  note: Phone with the country code, dotted in groups of 4, 4 and 3, which matches none of the listed forms.
 
 - id: oom-aichat-uppercase-name-sha1
   kind: leak

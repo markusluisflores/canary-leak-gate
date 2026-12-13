@@ -35,7 +35,7 @@ function repo() {
     git('commit', '-q', '-m', 'c');
   };
   commit('README.md');
-  return { dir, commit };
+  return { dir, commit, git };
 }
 const catalogueFiles = [
   'catalogue/DISPATCH.md',
@@ -68,6 +68,35 @@ describe('checkOrder', () => {
     const r = repo();
     r.commit(...catalogueFiles, core);
     expect(checkOrder(r.dir).ok).toBe(false);
+  });
+
+  it('fails when an early core branch is merged after a later core commit', () => {
+    const r = repo();
+    r.git('checkout', '-q', '-b', 'early');
+    r.commit('packages/core/src/early.ts');
+    r.git('checkout', '-q', '-');
+    r.commit(...catalogueFiles);
+    r.commit(core);
+    r.git('merge', '-q', '--no-ff', '-m', 'm', 'early');
+    expect(checkOrder(r.dir).ok).toBe(false);
+  });
+
+  it('fails when the hold-out hash is rewritten after the core exists', () => {
+    const r = repo();
+    r.commit(...catalogueFiles);
+    r.commit(core);
+    writeFileSync(join(r.dir, 'catalogue/holdout.sha256'), 'rewritten');
+    r.commit();
+    expect(checkOrder(r.dir).ok).toBe(false);
+  });
+
+  it('is ok when entries are corrected after the core exists', () => {
+    const r = repo();
+    r.commit(...catalogueFiles);
+    r.commit(core);
+    writeFileSync(join(r.dir, 'catalogue/entries/main.yml'), 'corrected');
+    r.commit();
+    expect(checkOrder(r.dir).ok).toBe(true);
   });
 
   it('fails when the core exists and the hold-out hash is missing', () => {
