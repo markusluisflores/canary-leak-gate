@@ -1,8 +1,11 @@
-import { base64Tokens, hexTokens, urlSegments } from './tokens';
+import { base64Tokens, hexTokens, pairValues, urlSegments } from './tokens';
 
 export type DecodeStep = {
   layer: 'url' | 'base64' | 'base64url' | 'hex' | 'json' | 'form';
-  /** The span of the encoded token in the previous step's text (the input, for the first step). */
+  /**
+   * The span of the encoded token in the previous step's text (the input, for the first step), in
+   * UTF-16 code units, not bytes.
+   */
   from: [number, number];
   to: string;
 };
@@ -65,9 +68,11 @@ function decodeOnce(s: string, query: boolean): DecodeStep[] {
   const add = (layer: DecodeStep['layer'], start: number, end: number, to: string | undefined) => {
     if (to !== undefined) steps.push({ layer, from: [start, end], to });
   };
-  for (const { start, end, text } of urlSegments(s)) {
-    const to = decodeUrl(text, query);
-    if (to !== text) add(query && text.includes('+') ? 'form' : 'url', start, end, to);
+  for (const segment of urlSegments(s)) {
+    for (const { start, end, text } of [segment, ...pairValues(segment)]) {
+      const to = decodeUrl(text, query);
+      if (to !== text) add(query && text.includes('+') ? 'form' : 'url', start, end, to);
+    }
   }
   for (const { start, end, text, alphabet } of base64Tokens(s)) {
     add(alphabet, start, end, decodeBase64(text));

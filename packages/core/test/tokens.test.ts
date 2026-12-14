@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base64Tokens, hexTokens, onBoundary, urlSegments } from '../src/tokens';
+import { base64Tokens, hexTokens, onBoundary, pairValues, urlSegments } from '../src/tokens';
 
 const texts = (tokens: { text: string }[]) => tokens.map((t) => t.text);
 
@@ -42,6 +42,16 @@ describe('url segments', () => {
       '}',
       'a+b',
       'c',
+    ]);
+  });
+});
+
+describe('pair values', () => {
+  it('gives each value after the first = of a ;-separated pair, with its span', () => {
+    const segment = { start: 10, end: 24, text: 'a=1;b=x=y;flag' };
+    expect(pairValues(segment)).toEqual([
+      { start: 12, end: 13, text: '1' },
+      { start: 16, end: 19, text: 'x=y' },
     ]);
   });
 });

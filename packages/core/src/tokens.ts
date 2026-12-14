@@ -48,6 +48,21 @@ export function urlSegments(s: string): Token[] {
   return matches(s, /[^\s&"<>]+/g);
 }
 
+/**
+ * The value of each `key=value` pair in a segment, pairs being separated by `;`. Decoded without
+ * its key, an encoded JSON document can be parsed.
+ */
+export function pairValues({ start, text }: Token): Token[] {
+  let next = start;
+  return text.split(';').flatMap((pair) => {
+    const at = next;
+    next += pair.length + 1;
+    const equals = pair.indexOf('=');
+    if (equals < 0) return [];
+    return [{ start: at + equals + 1, end: at + pair.length, text: pair.slice(equals + 1) }];
+  });
+}
+
 export function onBoundary(s: string, start: number, end: number, boundary: Boundary): boolean {
   if (boundary === 'none') return true;
   const word = boundary === 'alnum' ? '[\\p{L}\\p{N}]' : '\\p{N}';

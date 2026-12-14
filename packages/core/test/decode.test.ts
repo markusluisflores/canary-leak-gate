@@ -124,6 +124,29 @@ describe('json layer', () => {
     expect(names(layersFor(input, value))).toEqual(['url', 'json']);
   });
 
+  it('parses encoded JSON in one parameter of a whole query string', () => {
+    const encoded = encodeURIComponent('{"em":"canary.x7q2\\u0040example.test"}');
+    const found = layersFor(`ctx=${encoded}&v=1`, value, 3, true)!;
+    expect(names(found)).toEqual(['url', 'json']);
+    expect(found.chain[0]!.from).toEqual([4, 4 + encoded.length]);
+  });
+
+  it('parses encoded JSON in a form body field, with plus for spaces', () => {
+    const json = '{"name": "Zo\\u00eb Tessbrook"}';
+    const input = `payload=${encodeURIComponent(json).replaceAll('%20', '+')}`;
+    expect(input).toContain('+');
+    expect(names(layersFor(input, 'Zo\u00eb Tessbrook', 3, true))).toEqual(['form', 'json']);
+  });
+
+  it('parses encoded JSON in a cookie-shaped pair', () => {
+    const encoded = encodeURIComponent('{"em":"canary.x7q2\\u0040example.test"}');
+    const input = `a=1;ctx=${encoded}; b=2`;
+    const found = layersFor(input, value)!;
+    expect(names(found)).toEqual(['url', 'json']);
+    const [from, to] = found.chain[0]!.from;
+    expect(input.slice(from, to)).toBe(encoded);
+  });
+
   it('counts JSON as a layer for tokens inside it', () => {
     const input = JSON.stringify({ d: b64(encodeURIComponent(value)) });
     expect(names(layersFor(input, value))).toEqual(['json', 'base64', 'url']);
