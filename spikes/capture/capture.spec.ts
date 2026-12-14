@@ -128,6 +128,28 @@ type Cell = {
   seen: Record<string, string>;
 };
 
+/** Network.getRequestPostData over a CDP session on the page: what CDP alone could capture. */
+async function cdpBodies(context: BrowserContext, page: Page) {
+  const bodies: Captured = new Map();
+  const jobs: Promise<void>[] = [];
+  const session = await context.newCDPSession(page);
+  session.on('Network.requestWillBeSent', ({ requestId, request }) => {
+    if (request.method === 'OPTIONS') return;
+    const id = idOf(request.url);
+    bodies.set(id, null);
+    if (!request.hasPostData) return;
+    jobs.push(
+      session.send('Network.getRequestPostData', { requestId }).then(
+        (reply) => void bodies.set(id, Buffer.from(reply.postData)),
+        () => {},
+      ),
+    );
+  });
+  await session.send('Network.enable', { maxPostDataSize: 1_000_000 });
+  const settle = () => Promise.race([Promise.all(jobs), pause(2000)]);
+  return { bodies, settle, detach: () => session.detach() };
+}
+
 /** One pass over every body type and API. The plain pass also records a HAR and reads CDP. */
 async function matrix(browser: Browser, project: string, mode: Mode) {
   const har = `${OUT}/${project}.har`;
@@ -339,13 +361,8 @@ async function extras(browser: Browser, mode: Mode) {
   };
 
   // Sends made while the page is going away. Ten tries each: a race, so one success proves nothing.
-  const cdpSeen = new Set<string>();
-  const chromium = browser.browserType().name() === 'chromium';
-  const session = chromium ? await context.newCDPSession(page) : undefined;
-  if (session) {
-    session.on('Network.requestWillBeSent', ({ request }) => cdpSeen.add(idOf(request.url)));
-    await session.send('Network.enable');
-  }
+  const cdp =
+    browser.browserType().name() === 'chromium' ? await cdpBodies(context, page) : undefined;
   for (const how of ['beacon-string', 'beacon-blob', 'keepalive-string'] as const) {
     for (const when of ['before-navigation', 'beforeunload', 'pagehide', 'visibilitychange']) {
       for (let attempt = 0; attempt < 10; attempt++) {
@@ -374,19 +391,25 @@ async function extras(browser: Browser, mode: Mode) {
         await page.waitForURL('**/next.html');
         const truth = await sink.wait(id, 3000);
         await pause(300);
+        await cdp?.settle();
         const of = (source: Captured) => (truth ? verdict(source.get(id), truth.body) : '-');
         rows.push({
           label: `${how}, ${when}`,
           sink: truth ? 'received' : 'not received',
           'request event': requests.has(id) ? 'yes' : 'no',
-          ...(cdpSeen.size ? { 'CDP event': cdpSeen.has(id) ? 'yes' : 'no' } : {}),
+          ...(cdp
+            ? {
+                'CDP event': cdp.bodies.has(id) ? 'yes' : 'no',
+                'CDP getRequestPostData': of(cdp.bodies),
+              }
+            : {}),
           postDataBuffer: of(seen.events),
           ...own(of),
         });
       }
     }
   }
-  await session?.detach();
+  await cdp?.detach();
   const unloadRows = rows.splice(0);
 
   await open();
@@ -553,10 +576,12 @@ async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', mod
   const tag = `via.${serviceWorkers}.${mode}`;
   const rows: Record<string, string>[] = [];
 
+  let cdp: Awaited<ReturnType<typeof cdpBodies>> | undefined;
   const row = async (name: string, outcome: string, ms = 3000) => {
     const id = `${tag}.${name}`;
     const truth = await sink.wait(id, ms);
     await pause(400);
+    await cdp?.settle();
     const of = (source: Captured) =>
       truth ? (source.has(id) ? verdict(source.get(id), truth.body) : 'not seen') : '-';
     rows.push({
@@ -567,6 +592,7 @@ async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', mod
       ...(mode === 'route' ? { route: of(routed) } : {}),
       ...(mode === 'wrapper' ? { wrapper: of(seen.wrapper) } : {}),
       'websocket framesent': of(frames),
+      ...(cdp ? { 'CDP getRequestPostData': of(cdp.bodies) } : {}),
     });
   };
   const url = (name: string) => `${vendor()}/collect?c=${tag}.${name}`;
@@ -593,6 +619,7 @@ async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', mod
   );
   await row('webSocket', socket);
 
+  if (browser.browserType().name() === 'chromium') cdp = await cdpBodies(context, page);
   for (const asBlob of [false, true]) {
     const name = asBlob ? 'webWorker-blob' : 'webWorker-string';
     const outcome = await page.evaluate(
@@ -607,6 +634,9 @@ async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', mod
     );
     await row(name, outcome);
   }
+
+  await cdp?.detach();
+  cdp = undefined;
 
   for (const asBlob of [false, true]) {
     const name = asBlob ? 'sharedWorker-blob' : 'sharedWorker-string';
@@ -678,6 +708,63 @@ async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', mod
   await row('fetchLater-close', onClose, 4000);
 
   await context.close();
+  return rows;
+}
+
+const CLOSE_SENDS = ['Blob beacon', 'keepalive fetch', 'image', 'plain fetch'] as const;
+const TRIES = 20;
+
+/**
+ * Sends from page.evaluate and closes the context, at once or after a wait, to see whether the
+ * send still leaves. Every try has its own context.
+ */
+async function closeTiming(browser: Browser) {
+  const rows: Record<string, string>[] = [];
+  for (const mode of ['plain', 'route'] as const) {
+    for (const what of CLOSE_SENDS) {
+      for (const wait of [0, 500]) {
+        let received = 0;
+        let events = 0;
+        let early = 0;
+        for (let attempt = 0; attempt < TRIES; attempt++) {
+          const id = `close.${mode}.${what.replace(' ', '-')}.${wait}.${attempt}`;
+          const context = await browser.newContext({ serviceWorkers: 'block' });
+          const requested = new Set<string>();
+          context.on('request', (r) => requested.add(idOf(r.url())));
+          await prepare(context, mode, new Map(), new Map());
+          const page = await context.newPage();
+          await page.goto(`${app()}/probe.html`);
+          await page.evaluate(
+            ([url, text, send]) => {
+              if (send === 'Blob beacon')
+                navigator.sendBeacon(url!, new Blob([text!], { type: 'text/plain' }));
+              else if (send === 'image') new Image().src = url!;
+              else
+                void fetch(url!, {
+                  method: 'POST',
+                  body: text!,
+                  keepalive: send === 'keepalive fetch',
+                });
+            },
+            [`${vendor()}/collect?c=${id}`, marker(id), what],
+          );
+          if (requested.has(id)) early++;
+          if (wait) await pause(wait);
+          await context.close();
+          if (await sink.wait(id, 2000)) received++;
+          if (requested.has(id)) events++;
+        }
+        rows.push({
+          pass: mode === 'route' ? 'routed' : 'plain',
+          send: what,
+          'context.close()': wait ? `after ${wait} ms` : 'at once',
+          'sink received': `${received}/${TRIES}`,
+          'request event': `${events}/${TRIES}`,
+          'event seen when evaluate returned': `${early}/${TRIES}`,
+        });
+      }
+    }
+  }
   return rows;
 }
 
@@ -784,4 +871,10 @@ test('capture matrix', async ({ browser }, info) => {
     ...Object.entries(via).flatMap(([name, viaRows]) => [`## ${name}`, table(viaRows)]),
   ].join('\n\n');
   writeFileSync(`${OUT}-${project}.md`, `${report}\n`);
+});
+
+test('close timing', async ({ browser }, info) => {
+  const rows = await closeTiming(browser);
+  const report = `# ${info.project.name} ${browser.version()}\n\n${table(rows)}\n`;
+  writeFileSync(`${OUT}-close-${info.project.name}.md`, report);
 });

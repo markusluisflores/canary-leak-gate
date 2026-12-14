@@ -3,19 +3,23 @@
 Spike for Task 2, run on 2026-12-14. Every cell below comes from a run of `spikes/capture/`, compared with what a local sink server actually received. Nothing is filled from documentation.
 
 ```powershell
+# on a fresh clone, install both browsers first
+npx playwright install chromium firefox
 npx playwright test --config spikes/capture/playwright.config.ts
 ```
 
-The run writes one report per browser to `test-results/capture-<project>.md`; the tables here are copied from those reports.
+The run writes two reports per browser project, `test-results/capture-<project>.md` and `test-results/capture-close-<project>.md`; the tables here are copied from those reports.
 
 | Item                                                | Value                                                             |
 | --------------------------------------------------- | ----------------------------------------------------------------- |
 | Playwright                                          | 1.66.0                                                            |
 | Chromium (headless shell, what the gate and CI run) | 160.0.8195.19                                                     |
-| Chromium (full build, new headless)                 | 160.0.8195.19, same results in every table (CDP columns not run)  |
+| Chromium (full build, new headless)                 | 160.0.8195.19, differences from the headless shell are noted below |
 | Firefox (cross-check column only)                   | 162.0                                                             |
 | Machine                                             | Windows 11, Node 26.13.1. Not run on Linux CI, and not run headed |
 | Transport                                           | plain HTTP/1.1 between `*.localhost` hosts, cross-origin          |
+
+The full Chromium build gave the same tables as the headless shell, with two exceptions: the matrix CDP columns were not run there, and the racing counts under "Closing straight after a send" differed.
 
 Three capture methods were measured, never combined:
 
@@ -77,6 +81,60 @@ A request event is not proof of a send: in every row above where the sink never 
 
 In Chromium, routing also removed `fetchLater()` from the request events: the timer and navigation cases were seen plain and not seen routed.
 
+### Closing straight after a send
+
+Each send was made from `page.evaluate` without waiting for it, and the context was closed at once or after 500 ms. Each try had its own context, 20 tries per row:
+
+| browser | pass | send | context.close() | sink received | request event | event seen when evaluate returned |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chromium | plain | Blob beacon | at once | 20/20 | 20/20 | 20/20 |
+| Chromium | plain | Blob beacon | after 500 ms | 20/20 | 20/20 | 20/20 |
+| Chromium | plain | keepalive fetch | at once | 20/20 | 20/20 | 20/20 |
+| Chromium | plain | keepalive fetch | after 500 ms | 20/20 | 20/20 | 20/20 |
+| Chromium | plain | image | at once | 20/20 | 20/20 | 20/20 |
+| Chromium | plain | image | after 500 ms | 20/20 | 20/20 | 20/20 |
+| Chromium | plain | plain fetch | at once | 20/20 | 20/20 | 20/20 |
+| Chromium | plain | plain fetch | after 500 ms | 20/20 | 20/20 | 20/20 |
+| Chromium | routed | Blob beacon | at once | 0/20 | 20/20 | 0/20 |
+| Chromium | routed | Blob beacon | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Chromium | routed | keepalive fetch | at once | 0/20 | 20/20 | 0/20 |
+| Chromium | routed | keepalive fetch | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Chromium | routed | image | at once | 0/20 | 20/20 | 0/20 |
+| Chromium | routed | image | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Chromium | routed | plain fetch | at once | 16/20 | 20/20 | 16/20 |
+| Chromium | routed | plain fetch | after 500 ms | 20/20 | 20/20 | 11/20 |
+| Firefox | plain | Blob beacon | at once | 20/20 | 19/20 | 0/20 |
+| Firefox | plain | Blob beacon | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Firefox | plain | keepalive fetch | at once | 20/20 | 20/20 | 0/20 |
+| Firefox | plain | keepalive fetch | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Firefox | plain | image | at once | 20/20 | 20/20 | 0/20 |
+| Firefox | plain | image | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Firefox | plain | plain fetch | at once | 20/20 | 20/20 | 0/20 |
+| Firefox | plain | plain fetch | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Firefox | routed | Blob beacon | at once | 0/20 | 19/20 | 0/20 |
+| Firefox | routed | Blob beacon | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Firefox | routed | keepalive fetch | at once | 0/20 | 19/20 | 0/20 |
+| Firefox | routed | keepalive fetch | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Firefox | routed | image | at once | 1/20 | 20/20 | 1/20 |
+| Firefox | routed | image | after 500 ms | 20/20 | 20/20 | 0/20 |
+| Firefox | routed | plain fetch | at once | 0/20 | 16/20 | 0/20 |
+| Firefox | routed | plain fetch | after 500 ms | 20/20 | 20/20 | 0/20 |
+
+Plain, the sink received every send. With the route, closing at once lost every Chromium `Blob` beacon, `keepalive` `fetch` and image, and some plain `fetch` calls; Firefox lost 79 of its 80 tries across the four. With a 500 ms wait the sink received all of them in both browsers. In Chromium the request event fired even for the sends that never arrived, and with the route it had often not arrived yet when `page.evaluate` returned.
+
+**Wait rule for Task 8:** `runFlow` must not close the context straight after the flow's last action. Wait at least 500 ms first, and read the captures after that wait. Only 500 ms was tried, against an idle local sink on one machine, so it is not a proven minimum, and a loaded CI runner was not measured. `page.close()` and navigations were not measured here.
+
+The completeness check cannot catch this: a send that never reached the sink is not in `received`, so there is nothing to compare and the check passes. A blind-spot entry lost this way would read "not exercised".
+
+### Why CDP is not the capture source
+
+In the matrix, CDP's `Network.getRequestPostData` recovered the `Blob` bodies with no route. Two results rule out a CDP session on the page as the source (tables below):
+
+- **Dedicated worker:** the session saw no request from it, `string` or `Blob`, in any pass. The routed request events carried both bodies.
+- **Send followed at once by a navigation** (`before-navigation` and `beforeunload`): the session saw the request 10 of 10 times, but the call returned no body in any of them, for string beacons, `Blob` beacons and `keepalive` strings alike. The routed request events carried the body 10 of 10 times.
+
+Sessions attached to other targets, such as the worker itself, were not measured.
+
 ### What route-based capture does not see
 
 | Gap                                                                                          | Measured                                                                         | Consequence                                                                                                         |
@@ -107,11 +165,13 @@ The gate never drops a captured request to keep a blind spot blind, and the entr
 
 A **finding**, in this rule, is a finding on the entry's `expectedHost` that the policy makes a violation. A finding anywhere else does not count: in `blind-server-forward-email` the page's own request to `api.prequal.localhost` carries the email, and that host is allowed to receive it.
 
-The scorer gives every blind spot one of three outcomes:
+The scorer gives every blind spot one of three outcomes. **Reached** means that the vendor sink has a record on the entry's `expectedHost`, not that capture saw a request: for `serverForward`, `webSocket` and `fetchLater` request capture sees nothing, so reading "reached" from captured requests would report them "not exercised".
 
-1. **Not exercised:** nothing reached the entry's `expectedHost`. No claim is made either way.
-2. **Missed as declared:** the request reached it and there is no finding.
-3. **Caught although declared:** the request reached it and there is a finding. Proof lists it by name. It counts in neither recall nor the controls, and it does not fail the catalogue run.
+1. **Not exercised:** nothing reached it. No claim is made either way.
+2. **Missed as declared:** it was reached and there is no finding.
+3. **Caught although declared:** it was reached and there is a finding. Proof lists it by name. It counts in neither recall nor the controls, and it does not fail the catalogue run.
+
+The planned interfaces do not carry these outcomes yet. Task 10's `score(f: FindingsJson, cat)` gets no sink records, and neither Task 9's `RunInput` nor the findings JSON in seed 7.3 holds any. `CatalogueResult` has `expected: 'finding'|'none'|'miss'`, `actual: 'finding'|'none'` and `result: 'pass'|'fail'`, so "not exercised" reads the same as "missed as declared" (`miss`, `none`). "Caught although declared" can be read from `miss` with `finding`, but the type does not name it or say whether its `result` is `pass`.
 
 For a captured blind spot this rule supersedes "verified missed" wherever it is written:
 
@@ -119,9 +179,9 @@ For a captured blind spot this rule supersedes "verified missed" wherever it is 
 - the design's Proof scoreboard, "known misses verified missed" (section 7.2);
 - Task 10's test `blind spots are excluded from the denominator and verified missed`.
 
-Those texts, and Task 8's wrapper steps (`src/wrapper.ts`, the wrapper tests and the commit subject), need a docs revision before Tasks 8 to 10.
+Those texts, Task 8's wrapper steps (`src/wrapper.ts`, the wrapper tests and the commit subject), Task 9's `RunInput` and `CatalogueResult`, and Task 10's `score` signature need a docs revision before Tasks 8 to 10.
 
-`assertCaptureComplete` should exempt only the `serverForward`, `webSocket` and `fetchLater` entries; a `webWorker` request is captured and can be checked.
+`assertCaptureComplete(captured, received)` takes no entry, so its caller, which knows the entry, makes the exemption. It removes from `received` only the sink records that request capture cannot hold: the server's forward to the vendor, the WebSocket frame and the `fetchLater` send. It keeps the entry's other records, such as the first-party request in `blind-server-forward-email`, which the browser does send. A `webWorker` request is captured and is checked.
 
 ## Catalogue reclassification (plan step 3b)
 
@@ -327,54 +387,54 @@ The result was the same in all three passes and in Firefox.
 
 Chromium, plain:
 
-| label | sink | request event | CDP event | postDataBuffer |
-| --- | --- | --- | --- | --- |
-| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
-| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
-| beacon-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
-| beacon-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
-| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes |
-| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes |
-| beacon-blob, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
-| beacon-blob, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
-| keepalive-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
-| keepalive-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
-| keepalive-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
-| keepalive-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
-
-Chromium, routed:
-
-| label | sink | request event | CDP event | postDataBuffer | route |
+| label | sink | request event | CDP event | CDP getRequestPostData | postDataBuffer |
 | --- | --- | --- | --- | --- | --- |
-| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
-| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
+| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
 | beacon-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
 | beacon-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
-| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
-| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
-| beacon-blob, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
-| beacon-blob, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
-| keepalive-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
-| keepalive-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
-| keepalive-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
-| keepalive-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
-
-Chromium, wrapper:
-
-| label | sink | request event | CDP event | postDataBuffer | wrapper |
-| --- | --- | --- | --- | --- | --- |
-| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
-| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
-| beacon-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
-| beacon-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
-| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
-| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
+| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 0/10 yes |
 | beacon-blob, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
 | beacon-blob, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
 | keepalive-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
 | keepalive-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
 | keepalive-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
 | keepalive-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+
+Chromium, routed:
+
+| label | sink | request event | CDP event | CDP getRequestPostData | postDataBuffer | route |
+| --- | --- | --- | --- | --- | --- | --- |
+| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes | 10/10 yes |
+| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes | 10/10 yes |
+| beacon-blob, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes | 10/10 yes |
+| keepalive-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes | 10/10 yes |
+| keepalive-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+
+Chromium, wrapper:
+
+| label | sink | request event | CDP event | CDP getRequestPostData | postDataBuffer | wrapper |
+| --- | --- | --- | --- | --- | --- | --- |
+| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 0/10 yes | 10/10 yes |
+| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 0/10 yes | 10/10 yes |
+| beacon-blob, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 0/10 yes | 10/10 yes |
+| keepalive-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 0/10 yes | 10/10 yes |
+| keepalive-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
 
 In Firefox, every plain and routed row was received 10 of 10 and seen 10 of 10. With the wrapper:
 
@@ -395,49 +455,51 @@ In Firefox, every plain and routed row was received 10 of 10 and seen 10 of 10. 
 
 ## `via` channels and shared workers (Chromium, service workers blocked)
 
+`CDP getRequestPostData` (a CDP session on the page) was collected for the dedicated-worker rows only, so its other cells are blank.
+
 Plain:
 
-| channel | outcome | sink | postDataBuffer | websocket framesent |
-| --- | --- | --- | --- | --- |
-| serverForward | sent | received | not seen | not seen |
-| webSocket | sent | received | not seen | yes |
-| webWorker-string | sent | received | yes | not seen |
-| webWorker-blob | sent | received | no | not seen |
-| sharedWorker-string | sent | received | not seen | not seen |
-| sharedWorker-blob | sent | received | not seen | not seen |
-| serviceWorker | worker never ready | not received | - | - |
-| fetchLater-timer | queued | received | yes | not seen |
-| fetchLater-navigation | queued | received | yes | not seen |
-| fetchLater-close | queued | received | not seen | not seen |
+| channel | outcome | sink | postDataBuffer | websocket framesent | CDP getRequestPostData |
+| --- | --- | --- | --- | --- | --- |
+| serverForward | sent | received | not seen | not seen |  |
+| webSocket | sent | received | not seen | yes |  |
+| webWorker-string | sent | received | yes | not seen | not seen |
+| webWorker-blob | sent | received | no | not seen | not seen |
+| sharedWorker-string | sent | received | not seen | not seen |  |
+| sharedWorker-blob | sent | received | not seen | not seen |  |
+| serviceWorker | worker never ready | not received | - | - |  |
+| fetchLater-timer | queued | received | yes | not seen |  |
+| fetchLater-navigation | queued | received | yes | not seen |  |
+| fetchLater-close | queued | received | not seen | not seen |  |
 
 Routed:
 
-| channel | outcome | sink | postDataBuffer | route | websocket framesent |
-| --- | --- | --- | --- | --- | --- |
-| serverForward | sent | received | not seen | not seen | not seen |
-| webSocket | sent | received | not seen | not seen | yes |
-| webWorker-string | sent | received | yes | yes | not seen |
-| webWorker-blob | sent | received | yes | yes | not seen |
-| sharedWorker-string | sent | received | not seen | not seen | not seen |
-| sharedWorker-blob | sent | received | not seen | not seen | not seen |
-| serviceWorker | worker never ready | not received | - | - | - |
-| fetchLater-timer | queued | received | not seen | not seen | not seen |
-| fetchLater-navigation | queued | received | not seen | not seen | not seen |
-| fetchLater-close | queued | received | not seen | not seen | not seen |
+| channel | outcome | sink | postDataBuffer | route | websocket framesent | CDP getRequestPostData |
+| --- | --- | --- | --- | --- | --- | --- |
+| serverForward | sent | received | not seen | not seen | not seen |  |
+| webSocket | sent | received | not seen | not seen | yes |  |
+| webWorker-string | sent | received | yes | yes | not seen | not seen |
+| webWorker-blob | sent | received | yes | yes | not seen | not seen |
+| sharedWorker-string | sent | received | not seen | not seen | not seen |  |
+| sharedWorker-blob | sent | received | not seen | not seen | not seen |  |
+| serviceWorker | worker never ready | not received | - | - | - |  |
+| fetchLater-timer | queued | received | not seen | not seen | not seen |  |
+| fetchLater-navigation | queued | received | not seen | not seen | not seen |  |
+| fetchLater-close | queued | received | not seen | not seen | not seen |  |
 
 Wrapper:
 
-| channel | outcome | sink | postDataBuffer | wrapper | websocket framesent |
-| --- | --- | --- | --- | --- | --- |
-| serverForward | sent | received | not seen | not seen | not seen |
-| webSocket | sent | received | not seen | not seen | yes |
-| webWorker-string | sent | received | yes | not seen | not seen |
-| webWorker-blob | sent | received | no | not seen | not seen |
-| sharedWorker-string | sent | received | not seen | not seen | not seen |
-| sharedWorker-blob | sent | received | not seen | not seen | not seen |
-| serviceWorker | worker never ready | not received | - | - | - |
-| fetchLater-timer | queued | received | yes | not seen | not seen |
-| fetchLater-navigation | queued | received | yes | not seen | not seen |
-| fetchLater-close | queued | received | not seen | not seen | not seen |
+| channel | outcome | sink | postDataBuffer | wrapper | websocket framesent | CDP getRequestPostData |
+| --- | --- | --- | --- | --- | --- | --- |
+| serverForward | sent | received | not seen | not seen | not seen |  |
+| webSocket | sent | received | not seen | not seen | yes |  |
+| webWorker-string | sent | received | yes | not seen | not seen | not seen |
+| webWorker-blob | sent | received | no | not seen | not seen | not seen |
+| sharedWorker-string | sent | received | not seen | not seen | not seen |  |
+| sharedWorker-blob | sent | received | not seen | not seen | not seen |  |
+| serviceWorker | worker never ready | not received | - | - | - |  |
+| fetchLater-timer | queued | received | yes | not seen | not seen |  |
+| fetchLater-navigation | queued | received | yes | not seen | not seen |  |
+| fetchLater-close | queued | received | not seen | not seen | not seen |  |
 
 With service workers allowed, the `serviceWorker` row was received in both browsers. In Chromium its body was seen by the request events in all three passes, and by the route handler when routed. In Firefox no pass saw it.
