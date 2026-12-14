@@ -49,6 +49,33 @@ describe('url layer', () => {
   });
 });
 
+describe('a query string carried inside other text', () => {
+  const url = 'https://api.prequal.localhost/apply?postal=T2P+1J9';
+
+  it('reads plus as a space after the ? of a URL, without the query flag', () => {
+    const found = layersFor(url, 'T2P 1J9')!;
+    expect(names(found)).toEqual(['form']);
+    expect(found.chain[0]!.from).toEqual([0, url.length]);
+  });
+
+  it('does so for a percent-encoded page URL in a query parameter', () => {
+    const input = `dl=${encodeURIComponent(url)}&v=1`;
+    expect(names(layersFor(input, 'T2P 1J9', 3, true))).toEqual(['url', 'form']);
+  });
+
+  it('does so for a URL string in a JSON body', () => {
+    expect(names(layersFor(JSON.stringify({ url }), 'T2P 1J9'))).toEqual(['json', 'form']);
+    const phone = JSON.stringify({ url: 'https://x.localhost/?phone=%28403%29+555-0142' });
+    expect(names(layersFor(phone, '(403) 555-0142'))).toEqual(['json', 'form']);
+  });
+
+  it('keeps a plus before the ?', () => {
+    const texts = decodeLayers('/a+b?x=%40', 3).map((d) => d.text);
+    expect(texts).toContain('/a+b?x=@');
+    expect(texts.some((t) => t.includes('a b'))).toBe(false);
+  });
+});
+
 describe('base64 and hex layers', () => {
   it('decodes a URL-encoded base64 token', () => {
     const token = b64('??>>Quorvalen Tessbrook~~');
