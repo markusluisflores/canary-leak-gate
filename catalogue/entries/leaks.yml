@@ -571,3 +571,26 @@
   expectedHost: errors.bugtrail.localhost
   source: invented
   note: Nine bare SIN digits as an error-event tag in the query string.
+
+- id: leak-errorreporter-json-query-unicode-at
+  kind: leak
+  category: escaping
+  vendor: errorreporter
+  dataType: email
+  transport: image
+  bodyType: none
+  part: query
+  partKey: ctx
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: json
+      args:
+        path: user.email
+        extra: { release: "web@4.2.1", env: prod }
+    - op: json_escape
+      args: { style: unicode }
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: Error-context JSON with the lowercased email's @ written as \u0040, carried percent-encoded in the ctx query value of an image hit.
