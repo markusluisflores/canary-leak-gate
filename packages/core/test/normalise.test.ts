@@ -143,18 +143,24 @@ describe('untidy input', () => {
 });
 
 describe('the listed set of forms', () => {
-  it('names every form that can be returned', () => {
-    const samples: [DataType, string][] = [
-      ['email', ' John.Doe+x@Gmail.com '],
-      ['phone', ' (403) 555-0142 '],
-      ['sin', ' 046 454 286 '],
-      ['postal', ' t2p-1j9 '],
-      ['name', " Siobh-an O'Brienson "],
-    ];
-    for (const [type, value] of samples) {
-      for (const { form } of normaliseForms({ type, value })) {
-        expect(FORM_NAMES[type]).toContain(form);
-      }
-    }
+  // A form whose text equals an earlier one is dropped, so some types need more than one
+  // sample for every label to show up.
+  it.each<[DataType, string[]]>([
+    ['email', [' John.Doe+x@Gmail.com ']],
+    ['phone', [' (403) 555-0142 ']],
+    // Typed with spaces hides `spaced`; typed bare hides `bare`.
+    ['sin', [' 046 454 286 ', '046454286']],
+    ['postal', [' t2p-1j9 ']],
+    // The repeated space keeps `full` distinct from `trimmed`.
+    ['name', [" Siobh-an   O'Brienson "]],
+  ])('can return every listed %s form, and no other', (type, values) => {
+    const labels = values.flatMap((value) => normaliseForms({ type, value }).map((f) => f.form));
+    expect(new Set<string>(labels)).toEqual(new Set<string>(FORM_NAMES[type]));
+  });
+
+  it('keeps the punctuation in the lowercased name forms', () => {
+    const out = forms('name', "D'Arcy O'Brienson");
+    expect(out['first-lowercase']).toBe("d'arcy");
+    expect(out['last-lowercase']).toBe("o'brienson");
   });
 });
