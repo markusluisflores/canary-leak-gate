@@ -69,6 +69,25 @@ describe('a query string carried inside other text', () => {
     expect(names(layersFor(phone, '(403) 555-0142'))).toEqual(['json', 'form']);
   });
 
+  it.each(['v=1', 'a=1&b=2', 'a=1&&b=2'])('carries the rule past & after ?%s', (before) => {
+    const later = `https://api.prequal.localhost/apply?${before}&postal=T2P+1J9`;
+    expect(names(layersFor(later, 'T2P 1J9'))).toEqual(['form']);
+    const input = `dl=${encodeURIComponent(later)}&x=1`;
+    expect(names(layersFor(input, 'T2P 1J9', 3, true))).toEqual(['url', 'form']);
+  });
+
+  it.each([
+    'see /x?a=1 then C++%40',
+    'see /x?a=1&b=2 C++%40',
+    'href="/x?a=1"&C++%40',
+    '</x?a=1>&C++%40',
+    '/x?a=1<&C++%40',
+  ])('ends the query at any other separator: %s', (input) => {
+    const texts = decodeLayers(input, 3).map((d) => d.text);
+    expect(texts).toContain('C++@');
+    expect(texts.some((t) => t.includes('C  '))).toBe(false);
+  });
+
   it('keeps a plus before the ?', () => {
     const texts = decodeLayers('/a+b?x=%40', 3).map((d) => d.text);
     expect(texts).toContain('/a+b?x=@');

@@ -35,8 +35,9 @@ function decodeHex(token: string): string {
 }
 
 /**
- * Turns `+` into a space where it means one: everywhere in query or form text, otherwise only after
- * the first `?`, as in a URL carried in a header or inside another value.
+ * Turns `+` into a space where it means one: everywhere if `query` says the whole segment is query
+ * or form text, otherwise only after its first `?`, as in a URL carried in a header or inside
+ * another value.
  */
 function spacePluses(segment: string, query: boolean): string {
   const start = query ? 0 : segment.indexOf('?');
@@ -77,9 +78,15 @@ function decodeOnce(s: string, query: boolean): DecodeStep[] {
   const add = (layer: DecodeStep['layer'], start: number, end: number, to: string | undefined) => {
     if (to !== undefined) steps.push({ layer, from: [start, end], to });
   };
+  let previousEnd = 0;
+  let openQuery = false;
   for (const segment of urlSegments(s)) {
+    // A later parameter of a carried query string: only `&` lies between it and the `?`.
+    const carried: boolean = openQuery && /^&+$/.test(s.slice(previousEnd, segment.start));
+    openQuery = carried || segment.text.includes('?');
+    previousEnd = segment.end;
     for (const { start, end, text } of [segment, ...pairValues(segment)]) {
-      const spaced = spacePluses(text, query);
+      const spaced = spacePluses(text, query || carried);
       const to = decodeUrl(spaced);
       if (to !== text) add(spaced !== text ? 'form' : 'url', start, end, to);
     }
@@ -96,8 +103,8 @@ function decodeOnce(s: string, query: boolean): DecodeStep[] {
 /**
  * The input and everything reachable from it through at most `depth` reversible layers, shortest
  * chain first. `query` marks the input as a query string or form body, where `+` means a space;
- * it does not carry over to decoded text. Without it, and in decoded text, `+` is still a space in
- * a segment or pair value after its first `?`.
+ * it does not carry over to decoded text. Without it, and in decoded text, `+` is still a space
+ * after a `?`: in the rest of that segment or pair value, and in the segments joined to it by `&`.
  */
 export function decodeLayers(
   s: string,
