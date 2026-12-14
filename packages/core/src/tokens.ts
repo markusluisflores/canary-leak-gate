@@ -66,9 +66,10 @@ export function pairValues({ start, text }: Token): Token[] {
 export function onBoundary(s: string, start: number, end: number, boundary: Boundary): boolean {
   if (boundary === 'none') return true;
   const word = boundary === 'alnum' ? '[\\p{L}\\p{N}]' : '\\p{N}';
-  // Two code units, so that a surrogate pair is read as one character.
+  // Two code units, so that a surrogate pair is read as one character. The character before is
+  // picked out here because a `$`-anchored pattern misses a surrogate pair in V8.
+  const before = Array.from(s.slice(Math.max(0, start - 2), start)).at(-1) ?? '';
   return (
-    !new RegExp(`${word}$`, 'u').test(s.slice(Math.max(0, start - 2), start)) &&
-    !new RegExp(`^${word}`, 'u').test(s.slice(end, end + 2))
+    !new RegExp(word, 'u').test(before) && !new RegExp(`^${word}`, 'u').test(s.slice(end, end + 2))
   );
 }
