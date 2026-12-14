@@ -9,7 +9,7 @@ import {
   type Request,
 } from '@playwright/test';
 import { send, type Api, type BodyKind, type Send } from './probe';
-import { startSink, type Sink } from './sink';
+import { NO_PREFLIGHT, startSink, type Sink } from './sink';
 import { captureWrapper, type Wrapped } from './wrapper';
 
 const APIS: Api[] = ['sendBeacon', 'fetch', 'fetchKeepalive', 'xhr'];
@@ -48,6 +48,18 @@ function verdict(captured: Buffer | null | undefined, truth: Buffer): string {
 
 type Captured = Map<string, Buffer | null>;
 
+/**
+ * The three capture methods, never combined: request events with nothing installed, a
+ * pass-through route (which turns interception on), and the init-script wrapper with no route.
+ */
+type Mode = 'plain' | 'route' | 'wrapper';
+const MODES: Mode[] = ['plain', 'route', 'wrapper'];
+const MODE_TITLE: Record<Mode, string> = {
+  plain: 'plain (no route, no wrapper)',
+  route: 'routed (route, no wrapper)',
+  wrapper: 'wrapper (init script, no route)',
+};
+
 function watch(context: BrowserContext) {
   const events: Captured = new Map();
   const eventUrls: string[] = [];
@@ -67,6 +79,16 @@ async function install(context: BrowserContext, wrapper: Captured): Promise<void
     wrapper.set(idOf(record.url), Buffer.from(record.base64, 'base64'));
   });
   await context.addInitScript(captureWrapper, '__clgReport');
+}
+
+async function prepare(context: BrowserContext, mode: Mode, routed: Captured, wrapper: Captured) {
+  if (mode === 'route') {
+    await context.route('**/*', async (route) => {
+      routed.set(idOf(route.request().url()), route.request().postDataBuffer());
+      await route.fallback();
+    });
+  }
+  if (mode === 'wrapper') await install(context, wrapper);
 }
 
 async function flush(page: Page): Promise<void> {
@@ -106,25 +128,19 @@ type Cell = {
   seen: Record<string, string>;
 };
 
-/** One pass over every body type and API. "mode" says which capture method is being exercised. */
-async function matrix(browser: Browser, project: string, mode: 'baseline' | 'route' | 'wrapper') {
+/** One pass over every body type and API. The plain pass also records a HAR and reads CDP. */
+async function matrix(browser: Browser, project: string, mode: Mode) {
   const har = `${OUT}/${project}.har`;
   const context = await browser.newContext({
     serviceWorkers: 'block',
-    ...(mode === 'baseline' ? { recordHar: { path: har, content: 'embed' as const } } : {}),
+    ...(mode === 'plain' ? { recordHar: { path: har, content: 'embed' as const } } : {}),
   });
   const seen = watch(context);
   const routed: Captured = new Map();
-  if (mode === 'route') {
-    await context.route('**/*', async (route) => {
-      routed.set(idOf(route.request().url()), route.request().postDataBuffer());
-      await route.continue();
-    });
-  }
-  if (mode === 'wrapper') await install(context, seen.wrapper);
+  await prepare(context, mode, routed, seen.wrapper);
   const page = await context.newPage();
   const cdp =
-    mode === 'baseline' && project === 'chromium' ? await watchCdp(context, page) : undefined;
+    mode === 'plain' && project === 'chromium' ? await watchCdp(context, page) : undefined;
   await page.goto(`${app()}/probe.html`);
 
   const truths = new Map<string, Buffer>();
@@ -144,7 +160,7 @@ async function matrix(browser: Browser, project: string, mode: 'baseline' | 'rou
   await context.close();
 
   const harBodies: Captured = new Map();
-  if (mode === 'baseline') {
+  if (mode === 'plain') {
     const log = JSON.parse(readFileSync(har, 'utf8')).log as {
       entries: { request: { url: string; method: string; postData?: { text?: string } } }[];
     };
@@ -156,7 +172,7 @@ async function matrix(browser: Browser, project: string, mode: 'baseline' | 'rou
   }
 
   const sources: [string, Captured | undefined][] =
-    mode === 'baseline'
+    mode === 'plain'
       ? [
           ['postDataBuffer', seen.events],
           ['postData', seen.texts],
@@ -190,25 +206,22 @@ async function matrix(browser: Browser, project: string, mode: 'baseline' | 'rou
 }
 
 /**
- * Everything the body matrix does not cover. Run twice: with the wrapper and no routing, and
- * with routing and no wrapper, because routing changes what the request events carry.
+ * Everything the body matrix does not cover. Run once per mode, because both a route and the
+ * wrapper change what the request events carry, and sometimes what is sent.
  */
-async function extras(browser: Browser, routing: boolean) {
+async function extras(browser: Browser, mode: Mode) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const seen = watch(context);
   const routed: Captured = new Map();
   const requests = new Map<string, Request>();
   context.on('request', (r) => requests.set(idOf(r.url()), r));
-  if (routing) {
-    await context.route('**/*', async (route) => {
-      routed.set(idOf(route.request().url()), route.request().postDataBuffer());
-      await route.continue();
-    });
-  } else {
-    await install(context, seen.wrapper);
-  }
+  await prepare(context, mode, routed, seen.wrapper);
   const page = await context.newPage();
   const rows: Record<string, unknown>[] = [];
+  /** What the mode under test captured, and the column that reports it. */
+  const source = mode === 'plain' ? seen.events : mode === 'route' ? routed : seen.wrapper;
+  const own = (of: (captured: Captured) => string): Record<string, string> =>
+    mode === 'plain' ? {} : { [mode]: of(source) };
   const open = () => page.goto(`${app()}/probe.html`);
   await open();
 
@@ -228,7 +241,7 @@ async function extras(browser: Browser, routing: boolean) {
   };
 
   for (const api of ['fetch', 'fetchKeepalive', 'xhr'] as const) {
-    const id = `header.${routing}.${api}`;
+    const id = `header.${mode}.${api}`;
     const url = `${vendor()}/collect?c=${id}`;
     const headers = { 'x-probe-user': marker(id) };
     await page.evaluate(send, { api, kind: 'none', url, text: '', headers } satisfies Send);
@@ -236,7 +249,7 @@ async function extras(browser: Browser, routing: boolean) {
   }
   await page.evaluate(() => history.pushState({}, '', '/apply/step-2?email=CANARY-referer'));
   for (const policy of ['unsafe-url', undefined] as const) {
-    const id = `referer.${routing}.${policy ?? 'default'}`;
+    const id = `referer.${mode}.${policy ?? 'default'}`;
     const url = `${vendor()}/collect?c=${id}`;
     await page.evaluate(send, {
       api: 'fetch',
@@ -248,7 +261,7 @@ async function extras(browser: Browser, routing: boolean) {
     await headerRow(id, `Referer, referrerPolicy ${policy ?? 'default'}`, 'referer');
   }
 
-  const imageId = `image.${routing}`;
+  const imageId = `image.${mode}`;
   const image = `${vendor()}/collect/CANARY-path?c=${imageId}&q=CANARY-query`;
   await page.evaluate(
     (src) =>
@@ -266,6 +279,51 @@ async function extras(browser: Browser, routing: boolean) {
     'request.url()': seen.eventUrls.includes(image) ? 'yes' : 'no',
   });
 
+  const partRows = rows.splice(0);
+
+  // Body-less sends: is the query the request event saw the one the server received?
+  for (const api of ['sendBeacon', 'fetch'] as const) {
+    const id = `query.${mode}.${api}`;
+    const url = `${vendor()}/collect?c=${id}&e=CANARY-query%40example.test&s=a+b%20c`;
+    await page.evaluate(send, { api, kind: 'none', url, text: '' } satisfies Send);
+    const truth = await sink.wait(id);
+    await pause(300);
+    const request = requests.get(id);
+    rows.push({
+      label: `body-less ${api}, query string`,
+      sink: truth ? 'received' : 'not received',
+      method: truth?.method ?? '-',
+      'sink bytes': truth?.body.length ?? 0,
+      'request event': request ? 'yes' : 'no',
+      'query equals the sink':
+        request && new URL(request.url()).search === truth?.query ? 'yes' : 'no',
+    });
+  }
+  const queryRows = rows.splice(0);
+
+  // A cross-origin fetch that needs a preflight, to a server that refuses it.
+  {
+    const id = `preflight.${mode}`;
+    const outcome = await page.evaluate(send, {
+      api: 'fetch',
+      kind: 'string',
+      url: `${vendor()}${NO_PREFLIGHT}?c=${id}`,
+      text: marker(id),
+      headers: { 'x-probe-user': marker(id) },
+    } satisfies Send);
+    const truth = await sink.wait(id, 2000);
+    await pause(300);
+    rows.push({
+      label: 'fetch with a custom header, preflight refused',
+      'page fetch': outcome,
+      'OPTIONS at the sink': sink.preflights.includes(id) ? 'yes' : 'no',
+      'POST at the sink': truth ? 'yes' : 'no',
+      'request event': requests.has(id) ? 'yes' : 'no',
+      ...(mode === 'route' ? { 'route handler': routed.has(id) ? 'called' : 'not called' } : {}),
+    });
+  }
+  const preflightRows = rows.splice(0);
+
   const bodyRow = async (id: string, label: string, ms = 3000) => {
     const truth = await sink.wait(id, ms);
     await pause(500);
@@ -274,25 +332,24 @@ async function extras(browser: Browser, routing: boolean) {
       label,
       sink: truth ? 'received' : 'not received',
       'sink bytes': truth?.body.length ?? 0,
-      'route or wrapper bytes': (routing ? routed : seen.wrapper).get(id)?.length ?? 0,
+      'captured bytes': source.get(id)?.length ?? 0,
       postDataBuffer: of(seen.events),
-      ...(routing ? { route: of(routed) } : { wrapper: of(seen.wrapper) }),
+      ...own(of),
     });
   };
 
-  const partRows = rows.splice(0);
-
   // Sends made while the page is going away. Ten tries each: a race, so one success proves nothing.
   const cdpSeen = new Set<string>();
-  if (browser.browserType().name() === 'chromium') {
-    const session = await context.newCDPSession(page);
+  const chromium = browser.browserType().name() === 'chromium';
+  const session = chromium ? await context.newCDPSession(page) : undefined;
+  if (session) {
     session.on('Network.requestWillBeSent', ({ request }) => cdpSeen.add(idOf(request.url)));
     await session.send('Network.enable');
   }
   for (const how of ['beacon-string', 'beacon-blob', 'keepalive-string'] as const) {
     for (const when of ['before-navigation', 'beforeunload', 'pagehide', 'visibilitychange']) {
       for (let attempt = 0; attempt < 10; attempt++) {
-        const id = `unload.${routing}.${how}.${when}.${attempt}`;
+        const id = `unload.${mode}.${how}.${when}.${attempt}`;
         await open();
         await page.evaluate(
           ([url, text, sender, event, next]) => {
@@ -324,11 +381,12 @@ async function extras(browser: Browser, routing: boolean) {
           'request event': requests.has(id) ? 'yes' : 'no',
           ...(cdpSeen.size ? { 'CDP event': cdpSeen.has(id) ? 'yes' : 'no' } : {}),
           postDataBuffer: of(seen.events),
-          ...(routing ? { route: of(routed) } : { wrapper: of(seen.wrapper) }),
+          ...own(of),
         });
       }
     }
   }
+  await session?.detach();
   const unloadRows = rows.splice(0);
 
   await open();
@@ -346,10 +404,10 @@ async function extras(browser: Browser, routing: boolean) {
   await frame.evaluate(send, {
     api: 'sendBeacon',
     kind: 'blob',
-    url: `${vendor()}/collect?c=frame.cross-origin.${routing}`,
+    url: `${vendor()}/collect?c=frame.cross-origin.${mode}`,
     text: marker('frame'),
   } satisfies Send);
-  await bodyRow(`frame.cross-origin.${routing}`, 'beacon, Blob, cross-origin iframe');
+  await bodyRow(`frame.cross-origin.${mode}`, 'beacon, Blob, cross-origin iframe');
 
   await open();
   await page.evaluate(
@@ -359,10 +417,10 @@ async function extras(browser: Browser, routing: boolean) {
       const theirs = (blank.contentWindow as Window & typeof globalThis).fetch;
       await theirs.call(window, url!, { method: 'POST', body: new Blob([text!]) });
     },
-    [`${vendor()}/collect?c=frame.blank.${routing}`, marker('blank')],
+    [`${vendor()}/collect?c=frame.blank.${mode}`, marker('blank')],
   );
   await bodyRow(
-    `frame.blank.${routing}`,
+    `frame.blank.${mode}`,
     "fetch, Blob, borrowed from a new about:blank iframe's window",
   );
 
@@ -379,9 +437,9 @@ async function extras(browser: Browser, routing: boolean) {
       document.body.append(form);
       form.submit();
     },
-    [`${vendor()}/collect?c=form.submit.${routing}`, marker('form')],
+    [`${vendor()}/collect?c=form.submit.${mode}`, marker('form')],
   );
-  await bodyRow(`form.submit.${routing}`, 'form submit (navigation POST)');
+  await bodyRow(`form.submit.${mode}`, 'form submit (navigation POST)');
 
   // Large bodies: the design scans up to 1 MB. keepalive and beacons stop at 64 KiB.
   for (const [api, kilobytes] of [
@@ -391,7 +449,7 @@ async function extras(browser: Browser, routing: boolean) {
     ['xhr', 2048],
   ] as const) {
     for (const kind of ['string', 'blob'] as const) {
-      const id = `large.${routing}.${api}.${kind}.${kilobytes}`;
+      const id = `large.${mode}.${api}.${kind}.${kilobytes}`;
       await open();
       const text = marker(id).padEnd(kilobytes * 1024, 'a');
       await page.evaluate(send, {
@@ -407,7 +465,7 @@ async function extras(browser: Browser, routing: boolean) {
   // Bytes that are not text, as a compressed body would be.
   for (const api of ['sendBeacon', 'fetch'] as const) {
     for (const kind of ['arraybuffer', 'blob'] as const) {
-      const id = `binary.${routing}.${api}.${kind}`;
+      const id = `binary.${mode}.${api}.${kind}`;
       await open();
       await page.evaluate(
         async ([url, how, type]) => {
@@ -423,10 +481,10 @@ async function extras(browser: Browser, routing: boolean) {
   }
 
   // A File the user picked from disk, not one built in script.
-  const upload = `${OUT}-upload-${routing}.txt`;
+  const upload = `${OUT}-upload-${mode}.txt`;
   writeFileSync(upload, 'CANARY-from-disk');
   for (const shape of ['bare', 'formdata'] as const) {
-    const id = `disk.${routing}.${shape}`;
+    const id = `disk.${mode}.${shape}`;
     await open();
     await page.evaluate(() => {
       const input = document.createElement('input');
@@ -447,7 +505,7 @@ async function extras(browser: Browser, routing: boolean) {
   }
 
   // A test's own mock, registered on top of the pass-through route, answers the request.
-  if (routing) {
+  if (mode === 'route') {
     await open();
     const id = 'mocked.by.the.test';
     await page.route(`**/collect?c=${id}`, (route) => route.fulfill({ body: 'mock' }));
@@ -461,28 +519,28 @@ async function extras(browser: Browser, routing: boolean) {
       label: "fetch, Blob, fulfilled by the test's own page.route",
       sink: (await sink.wait(id, 500)) ? 'received' : 'not received',
       'sink bytes': 0,
-      'route or wrapper bytes': routed.get(id)?.length ?? 0,
+      'captured bytes': routed.get(id)?.length ?? 0,
       postDataBuffer: verdict(seen.events.get(id), Buffer.from(marker(id))),
       route: routed.has(id) ? 'called' : 'not called',
     });
   }
 
   await context.close();
-  return { parts: partRows, unload: unloadRows, bodies: rows };
+  return {
+    parts: partRows,
+    queries: queryRows,
+    preflight: preflightRows,
+    unload: unloadRows,
+    bodies: rows,
+  };
 }
 
-/** The five "via" channels of the declared blind spots. */
-async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', routing: boolean) {
+/** The five "via" channels of the declared blind spots, and shared workers. */
+async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', mode: Mode) {
   const context = await browser.newContext({ serviceWorkers });
   const seen = watch(context);
   const routed: Captured = new Map();
-  if (routing) {
-    await context.route('**/*', async (route) => {
-      routed.set(idOf(route.request().url()), route.request().postDataBuffer());
-      await route.continue();
-    });
-  }
-  await install(context, seen.wrapper);
+  await prepare(context, mode, routed, seen.wrapper);
   const frames: Captured = new Map();
   context.on('page', (p) =>
     p.on('websocket', (ws) =>
@@ -492,7 +550,7 @@ async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', rou
   let page = await context.newPage();
   const open = () => page.goto(`${app()}/probe.html`);
   await open();
-  const tag = `via.${serviceWorkers}.${routing ? 'routed' : 'plain'}`;
+  const tag = `via.${serviceWorkers}.${mode}`;
   const rows: Record<string, string>[] = [];
 
   const row = async (name: string, outcome: string, ms = 3000) => {
@@ -506,9 +564,9 @@ async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', rou
       outcome,
       sink: truth ? 'received' : 'not received',
       postDataBuffer: of(seen.events),
-      ...(routing ? { route: of(routed) } : {}),
+      ...(mode === 'route' ? { route: of(routed) } : {}),
+      ...(mode === 'wrapper' ? { wrapper: of(seen.wrapper) } : {}),
       'websocket framesent': of(frames),
-      wrapper: of(seen.wrapper),
     });
   };
   const url = (name: string) => `${vendor()}/collect?c=${tag}.${name}`;
@@ -544,6 +602,22 @@ async function channels(browser: Browser, serviceWorkers: 'block' | 'allow', rou
           worker.onmessage = () => resolve('sent');
           worker.onerror = () => resolve('error');
           worker.postMessage({ url: target, text, asBlob: blob === 'blob' });
+        }),
+      [url(name), marker(name), asBlob ? 'blob' : 'string'],
+    );
+    await row(name, outcome);
+  }
+
+  for (const asBlob of [false, true]) {
+    const name = asBlob ? 'sharedWorker-blob' : 'sharedWorker-string';
+    const outcome = await page.evaluate(
+      ([target, text, blob]) =>
+        new Promise<string>((resolve) => {
+          const worker = new SharedWorker('/shared-worker.js');
+          setTimeout(() => resolve('no reply'), 4000);
+          worker.port.onmessage = () => resolve('sent');
+          worker.onerror = () => resolve('error');
+          worker.port.postMessage({ url: target, text, asBlob: blob === 'blob' });
         }),
       [url(name), marker(name), asBlob ? 'blob' : 'string'],
     );
@@ -647,13 +721,13 @@ test.afterAll(() => sink.close());
 test('capture matrix', async ({ browser }, info) => {
   const project = info.project.name;
   const passes = {
-    baseline: await matrix(browser, project, 'baseline'),
+    plain: await matrix(browser, project, 'plain'),
     route: await matrix(browser, project, 'route'),
     wrapper: await matrix(browser, project, 'wrapper'),
   };
 
   const changed: string[] = [];
-  const rows = passes.baseline.map((cell, i) => {
+  const rows = passes.plain.map((cell, i) => {
     const routed = passes.route[i]!;
     const wrapped = passes.wrapper[i]!;
     for (const [name, other] of [
@@ -681,21 +755,29 @@ test('capture matrix', async ({ browser }, info) => {
       expect.soft(cell.sent || cell.outcome !== 'sent', `${cell.api} ${cell.kind}`).toBe(true);
 
   const sections: string[] = [];
-  for (const routing of [false, true]) {
-    const found = await extras(browser, routing);
+  for (const mode of MODES) {
+    const found = await extras(browser, mode);
     for (const [title, rows] of Object.entries(found))
-      sections.push(`## ${title}, ${routing ? 'with' : 'without'} routing`, table(tally(rows)));
+      sections.push(`## ${title}, ${MODE_TITLE[mode]}`, table(tally(rows)));
   }
 
   const via: Record<string, Record<string, string>[]> = {};
   for (const serviceWorkers of ['block', 'allow'] as const)
-    for (const routing of [false, true])
-      via[`serviceWorkers ${serviceWorkers}, ${routing ? 'with' : 'without'} route`] =
-        await channels(browser, serviceWorkers, routing);
+    for (const mode of MODES)
+      via[`serviceWorkers ${serviceWorkers}, ${MODE_TITLE[mode]}`] = await channels(
+        browser,
+        serviceWorkers,
+        mode,
+      );
+
+  // Which address each browser used. The Node server's own forward is not browser traffic.
+  const peers = new Map<string, number>();
+  for (const r of sink.received)
+    if (!r.fromServer) peers.set(r.remote, (peers.get(r.remote) ?? 0) + 1);
 
   const report = [
     `# ${project} ${browser.version()}`,
-    `Sink peers: ${[...new Set(sink.received.map((r) => r.remote))].join(', ')}`,
+    `Sink peers: ${[...peers].map(([address, n]) => `${address} (${n} requests)`).join(', ')}`,
     `Bytes changed by observing: ${changed.join('; ') || 'none'}`,
     table(rows),
     ...sections,

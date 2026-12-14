@@ -7,7 +7,7 @@ export default defineConfig({
   testMatch: '*.spec.ts',
   outputDir: '../../test-results/capture',
   workers: 1,
-  timeout: 600_000,
+  timeout: 1_500_000,
   projects: [
     // The default headless shell, which is what the gate and CI run.
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

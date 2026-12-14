@@ -1,6 +1,6 @@
 # Capture matrix: what Playwright can see of an outgoing body
 
-Spike for Task 2, run on 2026-12-13. Every cell below comes from a run of `spikes/capture/`, compared with the bytes a local sink server actually received. Nothing is filled from documentation.
+Spike for Task 2, run on 2026-12-14. Every cell below comes from a run of `spikes/capture/`, compared with what a local sink server actually received. Nothing is filled from documentation.
 
 ```powershell
 npx playwright test --config spikes/capture/playwright.config.ts
@@ -17,13 +17,23 @@ The run writes one report per browser to `test-results/capture-<project>.md`; th
 | Machine                                             | Windows 11, Node 26.13.1. Not run on Linux CI, and not run headed |
 | Transport                                           | plain HTTP/1.1 between `*.localhost` hosts, cross-origin          |
 
+Three capture methods were measured, never combined:
+
+- **plain:** request events with nothing installed.
+- **routed:** a pass-through route (`route.fallback()`), no wrapper.
+- **wrapper:** the init script in `spikes/capture/wrapper.ts`, no route.
+
 ## Conclusions
 
-1. **Plain request events lose bodies in Chromium.** Without routing, `request.postDataBuffer()` is empty for `Blob` and `File` bodies (also inside `FormData`) on every API, and was also empty for several large or binary bodies (see "Other bodies").
-2. **With any route active, Chromium keeps them.** `route.request().postDataBuffer()` and the events' `postDataBuffer()` matched the sink byte for byte in every matrix cell that was sent, and for bodies up to 2 MiB and all 256 byte values. The bytes the sink received did not change.
-3. **The init-script wrapper is not needed.** It matched in every matrix cell too, but it misses form submits and workers, needs a flush before the page closes, and lost `Blob` beacons sent from `pagehide` in Firefox.
+1. **Plain request events lose `Blob` and `File` bodies in Chromium.** `request.postDataBuffer()` was empty for them on every API, inside `FormData` too, and for a file picked from disk. String and `ArrayBuffer` bodies were present, including 2 MiB strings and all 256 byte values.
+2. **With a pass-through route, Chromium keeps them.** `route.request().postDataBuffer()` and the events' `postDataBuffer()` matched the sink in every matrix cell that was sent and in the other body rows, except a disk file inside `FormData` (partial). In the matrix, the bytes the sink received did not change. Routing has other side effects, listed below.
+3. **The init-script wrapper is not used.** It matched in every matrix cell, but:
+   - it missed form submits, and neither dedicated nor shared workers reported to it;
+   - in Chromium, with it installed, the request events carried no body for any `fetch` in the other body rows, string and `ArrayBuffer` ones included;
+   - in Firefox it stopped a `keepalive` `fetch` made just before a navigation, or in `beforeunload`, from being sent at all: the sink received 0 of 10 with it and 10 of 10 both plain and routed;
+   - in Firefox it also missed sends from `pagehide` and `visibilitychange` that the sink received: `Blob` beacons and `keepalive` `fetch`, 0 of 10 each.
 4. **Nothing sees a send made from `pagehide` or `visibilitychange` while Chromium navigates away.** The sink received 10 of 10; request events, CDP, `route` and the wrapper saw 0 of 10. This was measured with a navigation to another page on the same origin; `page.close()` and cross-origin navigations were not measured.
-5. **`*.localhost` resolves in Chromium and Firefox under Playwright** with no launch flags. Chromium connected over both `::1` and `127.0.0.1`, so a server must listen on both. **Node does not resolve it** on this machine (`dns.lookup` gives `ENOTFOUND`).
+5. **`*.localhost` resolves in Chromium and Firefox under Playwright** with no launch flags. The two browsers used different loopback addresses (Chromium: ::1 (592 requests); Firefox: 127.0.0.1 (553 requests)), so a server must listen on both. **Node does not resolve it** on this machine (`dns.lookup` gives `ENOTFOUND`).
 
 ## Task 8 decision: route-based capture, no wrapper
 
@@ -35,6 +45,7 @@ flowchart LR
   NET -->|interception on| EV["context.on('request'): URL, headers, postDataBuffer()"]
   EV --> CORE[detector]
   NET --> SINK[vendor sink]
+  SHARED[shared worker] -. sends, but no request event .-> SINK
   SINK -. completeness cross-check .-> CORE
 ```
 
@@ -42,17 +53,37 @@ flowchart LR
 - Read URL, headers and body from `context.on('request')`, not from the route handler. A test's own `page.route` takes priority over the fixture's route: in the run, a request the test fulfilled never reached the handler, and the event still carried the body.
 - Never use `route.fetch()` in the fixture: it sends from Node, which does not resolve `*.localhost`. (Inferred from the DNS result; `route.fetch` itself was not run.)
 - Keep `serviceWorkers: 'block'`.
-- Keep the vendor-sink completeness check. It is what turns the gaps below into a loud failure in the demo.
+- Keep the vendor-sink completeness check. It is meant to turn the gaps below into a loud failure in the demo.
 - Keep capture behind one interface, so another source can replace it.
 
 The wrapper in `spikes/capture/wrapper.ts` stays as spike code.
+
+### What routing changes
+
+**In Chromium, a refused CORS preflight no longer stops the request.** A cross-origin `fetch` with a custom header was sent to a path whose `OPTIONS` the sink refuses:
+
+| browser | pass | label | page fetch | OPTIONS at the sink | POST at the sink | request event | route handler |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Chromium | plain | fetch with a custom header, preflight refused | TypeError | yes | no | yes | - |
+| Firefox | plain | fetch with a custom header, preflight refused | TypeError | yes | no | yes | - |
+| Chromium | routed | fetch with a custom header, preflight refused | sent | no | yes | yes | called |
+| Firefox | routed | fetch with a custom header, preflight refused | TypeError | yes | no | yes | called |
+| Chromium | wrapper | fetch with a custom header, preflight refused | TypeError | yes | no | yes | - |
+| Firefox | wrapper | fetch with a custom header, preflight refused | TypeError | yes | no | yes | - |
+
+Plain, the `POST` was never sent and the page's `fetch` threw `TypeError`. With the route, no `OPTIONS` reached the sink, the `POST` did, and the page saw success. So under the gate a request that a real browser would block is sent: a flow can pass in the test and fail in production, and the gate can report a send that production would not make. This is a README limit. Firefox still sent the `OPTIONS` and held the `POST` back when routed. Why Chromium differs was not investigated.
+
+A request event is not proof of a send: in every row above where the sink never got the `POST`, the event still fired.
+
+In Chromium, routing also removed `fetchLater()` from the request events: the timer and navigation cases were seen plain and not seen routed.
 
 ### What route-based capture does not see
 
 | Gap                                                                                          | Measured                                                                         | Consequence                                                                                                         |
 | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Send from `pagehide` or `visibilitychange` during a navigation (beacon or `keepalive` fetch) | 0 of 10 seen, 10 of 10 received                                                  | A real gap: analytics scripts do send at this moment. Must be a README limit. The demo's vendors must not send then |
-| File picked from disk, inside `FormData`                                                     | the multipart arrives without the file's contents (194 of 210 bytes)             | README limit. The same file sent as the bare body is captured. The wrapper did capture this case                    |
+| Send from `pagehide` or `visibilitychange` during a navigation (beacon or `keepalive` fetch) | Chromium: 0 of 10 seen, 10 of 10 received                                        | A real gap: analytics scripts do send at this moment. Must be a README limit. The demo's vendors must not send then |
+| Request from a `SharedWorker` (string or `Blob` body)                                        | received, no request event and no handler call, in Chromium and Firefox          | README limit. It is not a catalogue blind spot: no entry uses it                                                    |
+| File picked from disk, inside `FormData`                                                     | the multipart arrives without the file's contents (195 of 211 bytes)             | README limit. The same file sent as the bare body is captured. The wrapper did capture this case                    |
 | `fetchLater()`                                                                               | not seen when routed (without routing, the timer and navigation cases were seen) | Already a declared blind spot                                                                                       |
 | WebSocket frames                                                                             | only through `page.on('websocket')`, which the fixture does not subscribe to     | Already a declared blind spot                                                                                       |
 | Server-side forwarding                                                                       | the browser sends nothing to the vendor                                          | Already a declared blind spot                                                                                       |
@@ -72,17 +103,36 @@ The wrapper in `spikes/capture/wrapper.ts` stays as spike code.
 
 ### Rule for a blind spot that is captured
 
-The gate never drops a captured request to keep a blind spot blind, and the entry is not edited or reclassified. The scorer gives every blind spot one of three outcomes:
+The gate never drops a captured request to keep a blind spot blind, and the entry is not edited or reclassified.
 
-1. **Not exercised:** the sink received nothing. No claim is made either way.
-2. **Missed as declared:** the sink received it and there is no finding.
-3. **Caught although declared:** the sink received it and there is a finding. Proof lists it by name. It counts in neither recall nor the controls, and it does not fail the catalogue run.
+A **finding**, in this rule, is a finding on the entry's `expectedHost` that the policy makes a violation. A finding anywhere else does not count: in `blind-server-forward-email` the page's own request to `api.prequal.localhost` carries the email, and that host is allowed to receive it.
+
+The scorer gives every blind spot one of three outcomes:
+
+1. **Not exercised:** nothing reached the entry's `expectedHost`. No claim is made either way.
+2. **Missed as declared:** the request reached it and there is no finding.
+3. **Caught although declared:** the request reached it and there is a finding. Proof lists it by name. It counts in neither recall nor the controls, and it does not fail the catalogue run.
+
+For a captured blind spot this rule supersedes "verified missed" wherever it is written:
+
+- seed AC2, "every blind spot verified missed" (also seed 5.4 and the Proof screen text in the seed);
+- the design's Proof scoreboard, "known misses verified missed" (section 7.2);
+- Task 10's test `blind spots are excluded from the denominator and verified missed`.
+
+Those texts, and Task 8's wrapper steps (`src/wrapper.ts`, the wrapper tests and the commit subject), need a docs revision before Tasks 8 to 10.
 
 `assertCaptureComplete` should exempt only the `serverForward`, `webSocket` and `fetchLater` entries; a `webWorker` request is captured and can be checked.
 
 ## Catalogue reclassification (plan step 3b)
 
-None. Every combination of transport, body type and request part that a committed entry uses is a measured cell that was sent and, apart from the declared `via` channels, captured. `catalogue/CHANGELOG.md` is unchanged and `catalogue:validate` passes.
+None. The combinations of transport, body type and request part that the committed entries use were measured as follows, leaving out the `unrealisable` cookie entry and the declared `via` channels:
+
+- bodies: in the matrix, sent and captured when routed;
+- headers: the custom header and `Referer` rows;
+- path and query on an image pixel: the image row;
+- body-less `sendBeacon` (`POST`) and body-less `fetch` (`GET`) with a query string: the query rows. A body-less `fetch` using `POST` was not run.
+
+`catalogue/CHANGELOG.md` is unchanged and `catalogue:validate` passes.
 
 ## Playwright upstream
 
@@ -92,7 +142,7 @@ None. Every combination of transport, body type and request part that a committe
 
 `yes`: identical to what the sink received (multipart boundaries masked). `partial`: something, but not the same bytes. `no`: empty or missing. `not sent`: the browser refused to send.
 
-Columns: `postDataBuffer`, `postData`, the CDP columns and `har` were read with **no route active**. `route` and `eventsWhileRouted` (the events' `postDataBuffer()`) were read in a second pass with a route active. `wrapper` is a third pass with the init script and no route. `blobJson` is a `Blob` typed `application/json`; `formdataFile` is a `Blob` part inside `FormData`.
+Columns: `postDataBuffer`, `postData`, the CDP columns and `har` were read in the plain pass. `route` and `eventsWhileRouted` (the events' `postDataBuffer()`) were read in the routed pass. `wrapper` is the wrapper pass. `blobJson` is a `Blob` typed `application/json`; `formdataFile` is a `Blob` part inside `FormData`.
 
 ### Chromium
 
@@ -182,31 +232,33 @@ Here `postData` is the plan's "Firefox `postData()`" column.
 
 ## Other bodies (Chromium)
 
-Without routing:
+`captured bytes` is the length of what the pass's own method captured; `postDataBuffer` compares the request event's body with the sink.
 
-| label | sink | sink bytes | route or wrapper bytes | postDataBuffer | wrapper |
-| --- | --- | --- | --- | --- | --- |
-| beacon, Blob, cross-origin iframe | received | 12 | 12 | no | yes |
-| fetch, Blob, borrowed from a new about:blank iframe's window | received | 12 | 12 | no | yes |
-| form submit (navigation POST) | received | 13 | 0 | yes | no |
-| 60 KiB string body, sendBeacon | received | 61440 | 61440 | yes | yes |
-| 60 KiB blob body, sendBeacon | received | 61440 | 61440 | no | yes |
-| 100 KiB string body, fetch | received | 102400 | 102400 | no | yes |
-| 100 KiB blob body, fetch | received | 102400 | 102400 | no | yes |
-| 2048 KiB string body, fetch | received | 2097152 | 2097152 | no | yes |
-| 2048 KiB blob body, fetch | received | 2097152 | 2097152 | no | yes |
-| 2048 KiB string body, xhr | received | 2097152 | 2097152 | yes | yes |
-| 2048 KiB blob body, xhr | received | 2097152 | 2097152 | no | yes |
-| all 256 byte values, arraybuffer, sendBeacon | received | 256 | 256 | yes | yes |
-| all 256 byte values, blob, sendBeacon | received | 256 | 256 | no | yes |
-| all 256 byte values, arraybuffer, fetch | received | 256 | 256 | no | yes |
-| all 256 byte values, blob, fetch | received | 256 | 256 | no | yes |
-| File picked from disk, bare | received | 16 | 16 | no | yes |
-| File picked from disk, formdata | received | 211 | 211 | no | yes |
+Plain:
 
-With routing:
+| label | sink | sink bytes | captured bytes | postDataBuffer |
+| --- | --- | --- | --- | --- |
+| beacon, Blob, cross-origin iframe | received | 12 | 0 | no |
+| fetch, Blob, borrowed from a new about:blank iframe's window | received | 12 | 0 | no |
+| form submit (navigation POST) | received | 13 | 13 | yes |
+| 60 KiB string body, sendBeacon | received | 61440 | 61440 | yes |
+| 60 KiB blob body, sendBeacon | received | 61440 | 0 | no |
+| 100 KiB string body, fetch | received | 102400 | 102400 | yes |
+| 100 KiB blob body, fetch | received | 102400 | 0 | no |
+| 2048 KiB string body, fetch | received | 2097152 | 2097152 | yes |
+| 2048 KiB blob body, fetch | received | 2097152 | 0 | no |
+| 2048 KiB string body, xhr | received | 2097152 | 2097152 | yes |
+| 2048 KiB blob body, xhr | received | 2097152 | 0 | no |
+| all 256 byte values, arraybuffer, sendBeacon | received | 256 | 256 | yes |
+| all 256 byte values, blob, sendBeacon | received | 256 | 0 | no |
+| all 256 byte values, arraybuffer, fetch | received | 256 | 256 | yes |
+| all 256 byte values, blob, fetch | received | 256 | 0 | no |
+| File picked from disk, bare | received | 16 | 0 | no |
+| File picked from disk, formdata | received | 211 | 0 | no |
 
-| label | sink | sink bytes | route or wrapper bytes | postDataBuffer | route |
+Routed:
+
+| label | sink | sink bytes | captured bytes | postDataBuffer | route |
 | --- | --- | --- | --- | --- | --- |
 | beacon, Blob, cross-origin iframe | received | 12 | 12 | yes | yes |
 | fetch, Blob, borrowed from a new about:blank iframe's window | received | 12 | 12 | yes | yes |
@@ -224,8 +276,30 @@ With routing:
 | all 256 byte values, arraybuffer, fetch | received | 256 | 256 | yes | yes |
 | all 256 byte values, blob, fetch | received | 256 | 256 | yes | yes |
 | File picked from disk, bare | received | 16 | 16 | yes | yes |
-| File picked from disk, formdata | received | 210 | 194 | partial | partial |
+| File picked from disk, formdata | received | 211 | 195 | partial | partial |
 | fetch, Blob, fulfilled by the test's own page.route | not received | 0 | 0 | yes | not called |
+
+Wrapper:
+
+| label | sink | sink bytes | captured bytes | postDataBuffer | wrapper |
+| --- | --- | --- | --- | --- | --- |
+| beacon, Blob, cross-origin iframe | received | 12 | 12 | no | yes |
+| fetch, Blob, borrowed from a new about:blank iframe's window | received | 12 | 12 | no | yes |
+| form submit (navigation POST) | received | 13 | 0 | yes | no |
+| 60 KiB string body, sendBeacon | received | 61440 | 61440 | yes | yes |
+| 60 KiB blob body, sendBeacon | received | 61440 | 61440 | no | yes |
+| 100 KiB string body, fetch | received | 102400 | 102400 | no | yes |
+| 100 KiB blob body, fetch | received | 102400 | 102400 | no | yes |
+| 2048 KiB string body, fetch | received | 2097152 | 2097152 | no | yes |
+| 2048 KiB blob body, fetch | received | 2097152 | 2097152 | no | yes |
+| 2048 KiB string body, xhr | received | 2097152 | 2097152 | yes | yes |
+| 2048 KiB blob body, xhr | received | 2097152 | 2097152 | no | yes |
+| all 256 byte values, arraybuffer, sendBeacon | received | 256 | 256 | yes | yes |
+| all 256 byte values, blob, sendBeacon | received | 256 | 256 | no | yes |
+| all 256 byte values, arraybuffer, fetch | received | 256 | 256 | no | yes |
+| all 256 byte values, blob, fetch | received | 256 | 256 | no | yes |
+| File picked from disk, bare | received | 16 | 16 | no | yes |
+| File picked from disk, formdata | received | 213 | 213 | no | yes |
 
 ## Headers, URLs and images (Chromium, routed)
 
@@ -238,9 +312,37 @@ With routing:
 | Referer, referrerPolicy default | received | yes | yes | no |  |
 | image GET, path and query | received |  |  |  | yes |
 
-`headers()` and `allHeaders()` both carried the custom header and `Referer`. A cross-origin `Referer` holds the page path and query only with `referrerPolicy: 'unsafe-url'`; with the default policy it is the origin alone. Cookie headers were not measured: no leak entry uses one.
+The plain and wrapper passes gave the same table. `headers()` and `allHeaders()` both carried the custom header and `Referer`. A cross-origin `Referer` holds the page path and query only with `referrerPolicy: 'unsafe-url'`; with the default policy it is the origin alone. Cookie headers were not measured: no leak entry uses one.
 
-## Sends while the page is going away (Chromium, routed)
+Body-less sends, comparing the query of the URL in the request event with the query the sink received:
+
+| label | sink | method | sink bytes | request event | query equals the sink |
+| --- | --- | --- | --- | --- | --- |
+| body-less sendBeacon, query string | received | POST | 0 | yes | yes |
+| body-less fetch, query string | received | GET | 0 | yes | yes |
+
+The result was the same in all three passes and in Firefox.
+
+## Sends while the page is going away
+
+Chromium, plain:
+
+| label | sink | request event | CDP event | postDataBuffer |
+| --- | --- | --- | --- | --- |
+| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes |
+| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes |
+| beacon-blob, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| keepalive-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| keepalive-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
+
+Chromium, routed:
 
 | label | sink | request event | CDP event | postDataBuffer | route |
 | --- | --- | --- | --- | --- | --- |
@@ -257,19 +359,85 @@ With routing:
 | keepalive-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
 | keepalive-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
 
-The same sends without routing gave the same zeros for `pagehide` and `visibilitychange`.
+Chromium, wrapper:
 
-## `via` channels (service workers blocked, routed, Chromium)
+| label | sink | request event | CDP event | postDataBuffer | wrapper |
+| --- | --- | --- | --- | --- | --- |
+| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
+| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
+| beacon-blob, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| beacon-blob, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
+| keepalive-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes | 10/10 yes |
+| keepalive-string, pagehide | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, visibilitychange | 10/10 received | 0/10 yes | 0/10 yes | 0/10 yes | 0/10 yes |
 
-| channel | outcome | sink | postDataBuffer | route | websocket framesent | wrapper |
-| --- | --- | --- | --- | --- | --- | --- |
-| serverForward | sent | received | not seen | not seen | not seen | not seen |
-| webSocket | sent | received | not seen | not seen | yes | not seen |
-| webWorker-string | sent | received | yes | yes | not seen | not seen |
-| webWorker-blob | sent | received | yes | yes | not seen | not seen |
-| serviceWorker | worker never ready | not received | - | - | - | - |
-| fetchLater-timer | queued | received | not seen | not seen | not seen | not seen |
-| fetchLater-navigation | queued | received | not seen | not seen | not seen | not seen |
-| fetchLater-close | queued | received | not seen | not seen | not seen | not seen |
+In Firefox, every plain and routed row was received 10 of 10 and seen 10 of 10. With the wrapper:
 
-With service workers allowed, the `serviceWorker` row was received and its body was seen by events and `route`.
+| label | sink | request event | postDataBuffer | wrapper |
+| --- | --- | --- | --- | --- |
+| beacon-string, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, pagehide | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-string, visibilitychange | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-blob, before-navigation | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-blob, beforeunload | 10/10 received | 10/10 yes | 10/10 yes | 10/10 yes |
+| beacon-blob, pagehide | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes |
+| beacon-blob, visibilitychange | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes |
+| keepalive-string, before-navigation | 0/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, beforeunload | 0/10 received | 0/10 yes | 0/10 yes | 0/10 yes |
+| keepalive-string, pagehide | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes |
+| keepalive-string, visibilitychange | 10/10 received | 10/10 yes | 10/10 yes | 0/10 yes |
+
+## `via` channels and shared workers (Chromium, service workers blocked)
+
+Plain:
+
+| channel | outcome | sink | postDataBuffer | websocket framesent |
+| --- | --- | --- | --- | --- |
+| serverForward | sent | received | not seen | not seen |
+| webSocket | sent | received | not seen | yes |
+| webWorker-string | sent | received | yes | not seen |
+| webWorker-blob | sent | received | no | not seen |
+| sharedWorker-string | sent | received | not seen | not seen |
+| sharedWorker-blob | sent | received | not seen | not seen |
+| serviceWorker | worker never ready | not received | - | - |
+| fetchLater-timer | queued | received | yes | not seen |
+| fetchLater-navigation | queued | received | yes | not seen |
+| fetchLater-close | queued | received | not seen | not seen |
+
+Routed:
+
+| channel | outcome | sink | postDataBuffer | route | websocket framesent |
+| --- | --- | --- | --- | --- | --- |
+| serverForward | sent | received | not seen | not seen | not seen |
+| webSocket | sent | received | not seen | not seen | yes |
+| webWorker-string | sent | received | yes | yes | not seen |
+| webWorker-blob | sent | received | yes | yes | not seen |
+| sharedWorker-string | sent | received | not seen | not seen | not seen |
+| sharedWorker-blob | sent | received | not seen | not seen | not seen |
+| serviceWorker | worker never ready | not received | - | - | - |
+| fetchLater-timer | queued | received | not seen | not seen | not seen |
+| fetchLater-navigation | queued | received | not seen | not seen | not seen |
+| fetchLater-close | queued | received | not seen | not seen | not seen |
+
+Wrapper:
+
+| channel | outcome | sink | postDataBuffer | wrapper | websocket framesent |
+| --- | --- | --- | --- | --- | --- |
+| serverForward | sent | received | not seen | not seen | not seen |
+| webSocket | sent | received | not seen | not seen | yes |
+| webWorker-string | sent | received | yes | not seen | not seen |
+| webWorker-blob | sent | received | no | not seen | not seen |
+| sharedWorker-string | sent | received | not seen | not seen | not seen |
+| sharedWorker-blob | sent | received | not seen | not seen | not seen |
+| serviceWorker | worker never ready | not received | - | - | - |
+| fetchLater-timer | queued | received | yes | not seen | not seen |
+| fetchLater-navigation | queued | received | yes | not seen | not seen |
+| fetchLater-close | queued | received | not seen | not seen | not seen |
+
+With service workers allowed, the `serviceWorker` row was received in both browsers. In Chromium its body was seen by the request events in all three passes, and by the route handler when routed. In Firefox no pass saw it.

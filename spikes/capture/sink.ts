@@ -18,11 +18,17 @@ export type Received = {
   body: Buffer;
   channel: 'http' | 'websocket';
   remote: string;
+  /** The query string as it arrived, with the leading "?". */
+  query: string;
+  /** True for the server-side forward, which Node sends and no browser does. */
+  fromServer: boolean;
 };
 
 export type Sink = {
   port: number;
   received: Received[];
+  /** Ids of the OPTIONS requests that arrived. */
+  preflights: string[];
   wait(id: string, ms?: number): Promise<Received | undefined>;
   close(): Promise<void>;
 };
@@ -46,16 +52,45 @@ addEventListener('message', (e) => {
   e.waitUntil(fetch(url, { method: 'POST', body: text }).then(() => e.source.postMessage('done')));
 });`;
 
+// A shared worker, which belongs to no single page.
+const SHARED_WORKER = `
+onconnect = (e) => {
+  const port = e.ports[0];
+  port.onmessage = async (message) => {
+    const { url, text, asBlob } = message.data;
+    const body = asBlob ? new Blob([text], { type: 'text/plain' }) : text;
+    await fetch(url, { method: 'POST', body }).catch(() => {});
+    port.postMessage('done');
+  };
+};`;
+
+/** A preflight for this path is refused; the request itself would be answered with CORS. */
+export const NO_PREFLIGHT = '/no-preflight';
+
+// The only pages that send cross-origin requests to this server.
+const PROBE_HOSTS = [
+  'app.prequal.localhost',
+  'api.prequal.localhost',
+  'replay.sessioncam.localhost',
+];
+
 const STATIC: Record<string, [type: string, content: string]> = {
   '/probe.html': ['text/html', PAGE],
   '/next.html': ['text/html', PAGE],
   '/worker.js': ['text/javascript', WORKER],
   '/sw.js': ['text/javascript', SERVICE_WORKER],
+  '/shared-worker.js': ['text/javascript', SHARED_WORKER],
 };
 
-function cors(req: IncomingMessage, res: ServerResponse): void {
-  res.setHeader('access-control-allow-origin', req.headers.origin ?? '*');
-  res.setHeader('access-control-allow-credentials', 'true');
+function cors(req: IncomingMessage, res: ServerResponse, port: number): void {
+  // Credentials are allowed only for a known origin, and the value sent back is the list's own.
+  const origin = PROBE_HOSTS.map((host) => `http://${host}:${port}`).find(
+    (known) => known === req.headers.origin,
+  );
+  if (origin) {
+    res.setHeader('access-control-allow-origin', origin);
+    res.setHeader('access-control-allow-credentials', 'true');
+  }
   res.setHeader(
     'access-control-allow-headers',
     req.headers['access-control-request-headers'] ?? '*',
@@ -82,15 +117,22 @@ function frameText(data: Buffer): string | null {
 
 export async function startSink(): Promise<Sink> {
   const received: Received[] = [];
+  const preflights: string[] = [];
   let port = 0;
 
   const handle = (req: IncomingMessage, res: ServerResponse): void => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
-    cors(req, res);
     if (req.method === 'OPTIONS') {
+      preflights.push(url.searchParams.get('c') ?? '');
+      if (url.pathname === NO_PREFLIGHT) {
+        res.writeHead(403).end();
+        return;
+      }
+      cors(req, res, port);
       res.writeHead(204).end();
       return;
     }
+    cors(req, res, port);
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
     req.on('end', () => {
@@ -105,6 +147,8 @@ export async function startSink(): Promise<Sink> {
           body,
           channel: 'http',
           remote: req.socket.remoteAddress ?? '',
+          query: url.search,
+          fromServer: req.headers['x-probe-server'] === '1',
         });
       }
       // Server-side forwarding: the first party passes the body on to a vendor. Node does not
@@ -117,7 +161,7 @@ export async function startSink(): Promise<Sink> {
             port,
             method: 'POST',
             path: `/collect?c=${forwardTo}`,
-            headers: { host: `analytics.metricly.localhost:${port}` },
+            headers: { host: `analytics.metricly.localhost:${port}`, 'x-probe-server': '1' },
           },
           (reply) => reply.resume(),
         );
@@ -156,6 +200,8 @@ export async function startSink(): Promise<Sink> {
         body: Buffer.from(text),
         channel: 'websocket',
         remote: req.socket.remoteAddress ?? '',
+        query: url.search,
+        fromServer: false,
       });
     });
   };
@@ -177,6 +223,7 @@ export async function startSink(): Promise<Sink> {
   return {
     port,
     received,
+    preflights,
     async wait(id, ms = 4000) {
       const end = Date.now() + ms;
       for (;;) {

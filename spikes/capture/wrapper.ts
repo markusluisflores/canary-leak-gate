@@ -1,5 +1,7 @@
 // The init-script wrapper under test. It runs before page scripts, copies every outgoing
-// body and reports it to a binding, leaving the request itself to the browser.
+// body and reports it to a binding. It does not leave the page's requests untouched: fetch is
+// sent from a rebuilt Request whose clone is read, which changes what Playwright and sometimes
+// the server see (docs/spikes/capture-matrix.md).
 
 export type Wrapped = { api: string; url: string; base64: string };
 
