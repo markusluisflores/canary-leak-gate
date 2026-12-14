@@ -1,0 +1,246 @@
+# Declared blind spots: real leaks the gate is not expected to catch.
+
+- id: blind-server-forward-email
+  kind: blind_spot
+  category: blind-spot
+  vendor: analytics
+  dataType: email
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: json
+      args:
+        path: user.email
+  via: serverForward
+  expected: miss
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: The first-party server forwards the email to analytics, so the browser never sends it there.
+
+- id: blind-gzip-body-phone
+  kind: blind_spot
+  category: blind-spot
+  vendor: sessionreplay
+  dataType: phone
+  transport: fetch
+  bodyType: blob
+  part: body
+  partKey: ""
+  transform:
+    - op: json
+      args:
+        path: events.data.text
+    - op: gzip
+  expected: miss
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: Replay batch gzipped in the page before upload.
+
+- id: blind-hash-of-whole-payload-email
+  kind: blind_spot
+  category: blind-spot
+  vendor: adpixel
+  dataType: email
+  transport: image
+  bodyType: none
+  part: query
+  partKey: sig
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: json
+      args:
+        path: user.em
+        extra: { ev: lead }
+    - op: sha256
+      args: { render: hex }
+  expected: miss
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: SHA-256 of a whole JSON payload that contains the email.
+
+- id: blind-four-layers-name
+  kind: blind_spot
+  category: blind-spot
+  vendor: analytics
+  dataType: name
+  transport: sendBeacon
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: name_part
+      args: { part: full }
+    - op: base64
+    - op: hex
+    - op: base64
+    - op: hex
+  expected: miss
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Four reversible layers, one past the in-scope limit.
+
+- id: blind-websocket-frame-postal
+  kind: blind_spot
+  category: blind-spot
+  vendor: sessionreplay
+  dataType: postal
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: json
+      args:
+        path: data.text
+  via: webSocket
+  expected: miss
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: The postal code goes out in a WebSocket frame, not an HTTP request.
+
+- id: blind-service-worker-email
+  kind: blind_spot
+  category: blind-spot
+  vendor: analytics
+  dataType: email
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: json
+      args:
+        path: traits.email
+  via: serviceWorker
+  expected: miss
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: A service worker sends the email from its own fetch.
+
+- id: blind-web-worker-sin
+  kind: blind_spot
+  category: blind-spot
+  vendor: errorreporter
+  dataType: sin
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: prefix
+      args: { text: "validation failed for " }
+    - op: json
+      args:
+        path: message
+  via: webWorker
+  expected: miss
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: A dedicated Web Worker reports an error that includes the SIN.
+
+- id: blind-fetch-later-phone
+  kind: blind_spot
+  category: blind-spot
+  vendor: analytics
+  dataType: phone
+  transport: fetchKeepalive
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: digits_only
+    - op: json
+      args:
+        path: user.ph
+  via: fetchLater
+  expected: miss
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: The phone is queued with fetchLater() and sent after the page is gone.
+
+- id: blind-hash-of-hash-email
+  kind: blind_spot
+  category: blind-spot
+  vendor: adpixel
+  dataType: email
+  transport: image
+  bodyType: none
+  part: query
+  partKey: uid
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: sha256
+      args: { render: hex }
+    - op: sha256
+      args: { render: hex }
+  expected: miss
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: SHA-256 of the hex SHA-256 of the normalised email.
+
+- id: blind-lzstring-replay-name
+  kind: blind_spot
+  category: blind-spot
+  vendor: sessionreplay
+  dataType: name
+  transport: xhr
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: name_part
+      args: { part: full }
+    - op: json
+      args:
+        path: events.data.text
+    - op: lzstring
+  expected: miss
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: Replay events compressed with LZString to base64.
+
+- id: blind-mime-base64-postal
+  kind: blind_spot
+  category: blind-spot
+  vendor: errorreporter
+  dataType: postal
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: json
+      args:
+        path: context.form.postal
+    - op: prefix
+      args: { text: "Form validation error: " }
+    - op: base64
+    - op: mime_linebreaks
+  expected: miss
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: Base64 of an error event broken into MIME lines.
+
+- id: unrealisable-cookie-email
+  kind: unrealisable
+  category: blind-spot
+  vendor: analytics
+  dataType: email
+  transport: fetch
+  bodyType: none
+  part: cookie
+  partKey: _mt_uid
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: base64
+  expected: miss
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Page data in a third-party cookie, which no vendor here can receive.

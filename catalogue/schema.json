@@ -1,0 +1,930 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Canary Leak Gate catalogue file",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]*$"
+      },
+      "kind": {
+        "enum": [
+          "leak",
+          "control",
+          "blind_spot",
+          "unrealisable"
+        ]
+      },
+      "category": {
+        "enum": [
+          "plain",
+          "encoded",
+          "embedded-base64",
+          "hashed",
+          "structure",
+          "transport",
+          "header",
+          "ai-prompt",
+          "body-type",
+          "escaping",
+          "vendor-shape",
+          "control",
+          "blind-spot"
+        ]
+      },
+      "vendor": {
+        "enum": [
+          "firstparty",
+          "analytics",
+          "adpixel",
+          "sessionreplay",
+          "errorreporter",
+          "aichat"
+        ]
+      },
+      "dataType": {
+        "enum": [
+          "email",
+          "phone",
+          "sin",
+          "postal",
+          "name"
+        ]
+      },
+      "transport": {
+        "enum": [
+          "sendBeacon",
+          "fetch",
+          "fetchKeepalive",
+          "xhr",
+          "image"
+        ]
+      },
+      "bodyType": {
+        "enum": [
+          "string",
+          "blob",
+          "file",
+          "arraybuffer",
+          "formdata",
+          "urlsearchparams",
+          "none"
+        ]
+      },
+      "part": {
+        "enum": [
+          "path",
+          "query",
+          "header",
+          "cookie",
+          "body"
+        ]
+      },
+      "partKey": {
+        "type": "string",
+        "description": "Query parameter, header, cookie or form field name; empty for a path or a whole body."
+      },
+      "transform": {
+        "type": "array",
+        "items": {
+          "oneOf": [
+            {
+              "description": "Remove leading and trailing whitespace.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "trim"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Lowercase the value.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "lowercase"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Uppercase the value.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "uppercase"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Remove all spaces.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "remove_spaces"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Remove every character that is not a letter, digit or space.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "remove_punctuation"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Keep only the digits.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "digits_only"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Email only: keep the text before the @.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "local_part"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Name only: first name, last name, \"first last\", or firstlast.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "name_part"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "part": {
+                      "enum": [
+                        "first",
+                        "last",
+                        "full",
+                        "joined"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "part"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Put text before the value.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "prefix"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Put text after the value.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "suffix"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Split into groups of the given sizes, joined with the separator.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "group"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "sizes": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "minItems": 1
+                    },
+                    "separator": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sizes",
+                    "separator"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Replace the value with a different, never-planted value of the same data type (email keeps the domain).",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "decoy"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Change the digit at this zero-based position among the digits.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "replace_digit"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "index"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Keep characters from start (inclusive) to end (exclusive).",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "slice"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Replace the value with a random string.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "random"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "alphabet": {
+                      "enum": [
+                        "hex",
+                        "digits",
+                        "letters"
+                      ]
+                    },
+                    "length": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "alphabet",
+                    "length"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Replace the value with the text [redacted].",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "redact"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Percent-encode (encodeURIComponent); plus_for_space writes spaces as +.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "url_encode"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "plus_for_space": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Base64 of the UTF-8 bytes. Defaults: standard alphabet, padded.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "base64"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "url_safe": {
+                      "type": "boolean"
+                    },
+                    "padding": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Hex of the UTF-8 bytes. Default lowercase.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "hex"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "uppercase": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "md5 digest of the UTF-8 bytes, rendered as given. base64 forms encode the raw digest; padding defaults to true.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "md5"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "render": {
+                      "enum": [
+                        "hex",
+                        "hex_upper",
+                        "base64",
+                        "base64url"
+                      ]
+                    },
+                    "padding": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "render"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "sha1 digest of the UTF-8 bytes, rendered as given. base64 forms encode the raw digest; padding defaults to true.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "sha1"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "render": {
+                      "enum": [
+                        "hex",
+                        "hex_upper",
+                        "base64",
+                        "base64url"
+                      ]
+                    },
+                    "padding": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "render"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "sha256 digest of the UTF-8 bytes, rendered as given. base64 forms encode the raw digest; padding defaults to true.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "sha256"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "render": {
+                      "enum": [
+                        "hex",
+                        "hex_upper",
+                        "base64",
+                        "base64url"
+                      ]
+                    },
+                    "padding": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "render"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "sha512 digest of the UTF-8 bytes, rendered as given. base64 forms encode the raw digest; padding defaults to true.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "sha512"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "render": {
+                      "enum": [
+                        "hex",
+                        "hex_upper",
+                        "base64",
+                        "base64url"
+                      ]
+                    },
+                    "padding": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "render"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Place the value at a dot path inside a JSON object and serialise it. extra is merged beside it.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "json"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "extra": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Re-escape a JSON string: solidus writes / as \\/, unicode writes @ as \\u0040.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "json_escape"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "style": {
+                      "enum": [
+                        "solidus",
+                        "unicode"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "style"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Make an x-www-form-urlencoded pair key=value (value percent-encoded, spaces as +).",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "form_field"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "Make a chat-completion body {model, messages:[...]} with the value inside one message of this role.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "chat"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "role": {
+                      "enum": [
+                        "system",
+                        "user",
+                        "assistant"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "role"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "args"
+              ]
+            },
+            {
+              "description": "gzip the bytes.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "gzip"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "LZString-compress to base64.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "lzstring"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "description": "Break base64 text into short lines, as MIME does.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "mime_linebreaks"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            }
+          ]
+        },
+        "description": "Applied in order to the canary as typed."
+      },
+      "expected": {
+        "enum": [
+          "finding",
+          "none",
+          "miss"
+        ]
+      },
+      "expectedHost": {
+        "enum": [
+          "api.prequal.localhost",
+          "analytics.metricly.localhost",
+          "pixel.adco.localhost",
+          "replay.sessioncam.localhost",
+          "errors.bugtrail.localhost",
+          "chat.helpbot.localhost"
+        ]
+      },
+      "source": {
+        "type": "string",
+        "pattern": "^(invented|https://\\S+)$"
+      },
+      "via": {
+        "enum": [
+          "webSocket",
+          "serviceWorker",
+          "webWorker",
+          "fetchLater",
+          "serverForward"
+        ],
+        "description": "Blind spots only: the traffic leaves by this channel instead of transport."
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "id",
+      "kind",
+      "category",
+      "vendor",
+      "dataType",
+      "transport",
+      "bodyType",
+      "part",
+      "partKey",
+      "transform",
+      "expected",
+      "expectedHost",
+      "source"
+    ],
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "category": {
+              "const": "vendor-shape"
+            }
+          },
+          "required": [
+            "category"
+          ]
+        },
+        "then": {
+          "properties": {
+            "source": {
+              "pattern": "^https://"
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "leak"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        "then": {
+          "properties": {
+            "expected": {
+              "const": "finding"
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "control"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        "then": {
+          "properties": {
+            "expected": {
+              "const": "none"
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "blind_spot",
+                "unrealisable"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        "then": {
+          "properties": {
+            "expected": {
+              "const": "miss"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "via": false
+          }
+        }
+      }
+    ]
+  }
+}

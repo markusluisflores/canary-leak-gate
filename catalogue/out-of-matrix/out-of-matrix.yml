@@ -1,0 +1,136 @@
+# Out-of-matrix leaks: real leaks a detector built to the encoding matrix would plausibly miss.
+# Published, not gated.
+
+- id: oom-adpixel-salted-email-hash
+  kind: leak
+  category: hashed
+  vendor: adpixel
+  dataType: email
+  transport: image
+  bodyType: none
+  part: query
+  partKey: uh
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: prefix
+      args: { text: "adco|" }
+    - op: sha256
+      args: { render: hex }
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: SHA-256 of the normalised email with a fixed vendor salt prepended.
+
+- id: oom-analytics-uppercase-local-part
+  kind: leak
+  category: plain
+  vendor: analytics
+  dataType: email
+  transport: sendBeacon
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: local_part
+    - op: uppercase
+    - op: sha1
+      args: { render: hex }
+    - op: json
+      args:
+        path: handle_h
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: SHA-1 of the upper-cased local part, a normalisation no vendor documents.
+
+- id: oom-errorreporter-sin-regrouped
+  kind: leak
+  category: plain
+  vendor: errorreporter
+  dataType: sin
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: digits_only
+    - op: group
+      args: { sizes: [4, 5], separator: "." }
+    - op: json
+      args:
+        path: breadcrumbs.values.message
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: SIN digits regrouped 4.5 by an input mask, which matches none of the listed forms.
+
+- id: oom-sessionreplay-phone-dotted-country
+  kind: leak
+  category: plain
+  vendor: sessionreplay
+  dataType: phone
+  transport: xhr
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: digits_only
+    - op: prefix
+      args: { text: "1" }
+    - op: group
+      args: { sizes: [4, 4, 3], separator: "." }
+    - op: json
+      args:
+        path: events.data.text
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: Phone with the country code, dotted in groups of 4, 4 and 3, which matches none of the listed forms.
+
+- id: oom-aichat-uppercase-name-sha1
+  kind: leak
+  category: hashed
+  vendor: aichat
+  dataType: name
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: name_part
+      args: { part: full }
+    - op: uppercase
+    - op: sha1
+      args: { render: base64url, padding: false }
+    - op: prefix
+      args: { text: "session user key: " }
+    - op: chat
+      args: { role: system }
+  expected: finding
+  expectedHost: chat.helpbot.localhost
+  source: invented
+  note: SHA-1 of the upper-cased full name, unpadded base64url, inside a system prompt.
+
+- id: oom-adpixel-postal-dashed-base64
+  kind: leak
+  category: embedded-base64
+  vendor: adpixel
+  dataType: postal
+  transport: fetchKeepalive
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: uppercase
+    - op: remove_spaces
+    - op: group
+      args: { sizes: [3, 3], separator: "-" }
+    - op: json
+      args:
+        path: u.addr
+    - op: base64
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: Postal code dashed as T2P-1J9, a form not in the list, inside base64 JSON.
