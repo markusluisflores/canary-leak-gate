@@ -101,6 +101,13 @@ describe('needle set', () => {
     expect(find(needles, 'Tessbrook')).toBeDefined();
   });
 
+  it('drops a five-character form along with its hex and hash', () => {
+    const needles = buildNeedles([{ type: 'name', value: 'Quinn Tessbrook' }]);
+    expect(find(needles, 'Quinn')).toBeUndefined();
+    expect(find(needles, Buffer.from('Quinn').toString('hex'))).toBeUndefined();
+    expect(find(needles, digest('sha256', 'Quinn').digest('hex'))).toBeUndefined();
+  });
+
   it('keeps a form of exactly six characters', () => {
     expect(find(buildNeedles([{ type: 'postal', value: 'T2P 1J9' }]), 'T2P1J9')).toBeDefined();
   });
@@ -110,6 +117,8 @@ describe('needle set', () => {
     expect(find(needles, 'T2P 1J9')?.boundary).toBe('alnum');
     expect(find(needles, '046454286')?.boundary).toBe('alnum');
     expect(find(needles, '14035550142')?.boundary).toBe('digit');
+    // Exactly ten characters: long enough to need only the digit rule.
+    expect(find(needles, '4035550142')?.boundary).toBe('digit');
     expect(find(needles, '403-555-0142')?.boundary).toBe('digit');
     expect(find(needles, normalised)?.boundary).toBe('none');
     expect(find(needles, Buffer.from('4035550142').toString('hex'))?.boundary).toBe('none');

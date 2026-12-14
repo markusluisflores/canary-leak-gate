@@ -4,6 +4,8 @@ import { builtinModules } from 'node:module';
 import tseslint from 'typescript-eslint';
 
 const ISOMORPHIC = 'packages/core runs in the browser too: no Node APIs.';
+// A selector's regex cannot hold a bare slash, so `fs/promises` is written with its escape.
+const BUILTIN = `^(node:.*|${builtinModules.join('|').replaceAll('/', '\\u002F')})$`;
 
 export default defineConfig(
   globalIgnores([
@@ -27,10 +29,15 @@ export default defineConfig(
     rules: {
       'no-restricted-globals': [
         'error',
-        ...['Buffer', 'process', 'require', '__dirname', '__filename'].map((name) => ({
-          name,
-          message: ISOMORPHIC,
-        })),
+        ...[
+          'Buffer',
+          'process',
+          'global',
+          'setImmediate',
+          'require',
+          '__dirname',
+          '__filename',
+        ].map((name) => ({ name, message: ISOMORPHIC })),
       ],
       'no-restricted-imports': [
         'error',
@@ -41,10 +48,15 @@ export default defineConfig(
       ],
       'no-restricted-syntax': [
         'error',
-        { selector: 'ImportExpression[source.value=/^node:/]', message: ISOMORPHIC },
+        { selector: `ImportExpression[source.value=/${BUILTIN}/]`, message: ISOMORPHIC },
         {
           selector:
             "MemberExpression[object.name='globalThis'][property.name=/^(Buffer|process)$/]",
+          message: ISOMORPHIC,
+        },
+        {
+          selector:
+            "MemberExpression[object.name='globalThis'][property.value=/^(Buffer|process)$/]",
           message: ISOMORPHIC,
         },
       ],
