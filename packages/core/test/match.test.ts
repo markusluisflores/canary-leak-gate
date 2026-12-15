@@ -349,6 +349,59 @@ describe('copies behind encodings', () => {
   });
 });
 
+describe('path segments', () => {
+  const at = (path: string) => request({ url: `http://h.localhost${path}` });
+
+  // Base64 with a `/` or a `+` in it: in the whole path, the run would begin at an earlier slash.
+  it.each([
+    ['%2F in the token', 'Zoë Tessbrook', encodeURIComponent],
+    ['%2B in the token', 'Zo~ Tessbrook', encodeURIComponent],
+    ['a bare + in the token', 'Zo~ Tessbrook', (s: string) => s],
+  ])('finds base64 in a path segment: %s', (_, value, send) => {
+    const canary: Canary = { type: 'name', value };
+    const token = send(b64(value));
+    const req = at(`/t/${token}/end`);
+    const found = scan(req, [canary]);
+    expect(found).toMatchObject([{ part: 'path', partKey: '', transform: 'typed(name)' }]);
+    const { rawStart, rawEnd, chain } = found[0]!;
+    expect(partText(req, 'path', '').slice(rawStart, rawEnd)).toBe(token);
+    expect(chain[0]!.from).toEqual([rawStart, rawEnd]);
+  });
+
+  it.each([
+    ['plain', lower],
+    ['URL-encoded', encodeURIComponent(lower)],
+    ['hashed', sha256(lower)],
+    ['base64', b64(lower)],
+  ])('reports a %s value in a path once, with its span', (_, sent) => {
+    const req = at(`/u/${sent}/x`);
+    const found = scan(req, [email]);
+    expect(found).toHaveLength(1);
+    expect(partText(req, 'path', '').slice(found[0]!.rawStart, found[0]!.rawEnd)).toBe(sent);
+  });
+
+  it('still finds a base64 digest whose own slash was left unencoded', () => {
+    const value = 'canary.0@example.test';
+    const digest = createHash('sha256').update(value).digest('base64');
+    expect(digest).toContain('/');
+    const req = at(`/h/${digest}`);
+    const found = scan(req, [{ type: 'email', value }]);
+    expect(found).toMatchObject([{ transform: 'sha256(typed(email)) base64', chain: [] }]);
+    expect(partText(req, 'path', '').slice(found[0]!.rawStart, found[0]!.rawEnd)).toBe(digest);
+  });
+});
+
+describe('merging', () => {
+  it('is per data type: a name inside an email is reported as well', () => {
+    const canaries: Canary[] = [{ type: 'email', value: 'quorvalen.tessbrook@example.test' }, name];
+    expect(types(post('quorvalen.tessbrook@example.test'), canaries)).toEqual([
+      'email',
+      'name',
+      'name',
+    ]);
+  });
+});
+
 describe('large bodies', () => {
   const list = JSON.stringify(Array.from({ length: 8000 }, () => ({ em: lower })));
 

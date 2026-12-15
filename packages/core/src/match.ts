@@ -3,7 +3,7 @@ import { buildNeedles } from './needles';
 import { offsetMap, type OffsetMap } from './offsets';
 import { requestUnits, type Unit } from './parts';
 import { indexNeedles, search, type Hit, type NeedleIndex } from './search';
-import type { Canary, Finding, Needle, RequestRecord } from './types';
+import type { Canary, Finding, Needle, Part, RequestRecord } from './types';
 
 const DEPTH = 3;
 
@@ -20,6 +20,8 @@ const PARTIAL_FORMS = new Set([
 
 /** One needle found along one decoding chain, before chains to the same value are merged. */
 type Candidate = Hit & {
+  part: Part;
+  partKey: string;
   chain: DecodeStep[];
   decodedStart: number;
   exactCase: boolean;
@@ -101,6 +103,8 @@ function scanUnit(unit: Unit, index: NeedleIndex, seen: Map<string, Hit[]>): Can
       const span = { start: shift(toUnit(chain, start)), end: shift(toUnit(chain, end)) };
       const raw = token ?? span;
       candidates.push({
+        part: unit.part,
+        partKey: unit.partKey,
         needle,
         rank,
         start,
@@ -144,8 +148,11 @@ export function scan(req: RequestRecord, canaries: Canary[]): Finding[] {
   const index = needleIndex(canaries);
   const seen = new Map<string, Hit[]>();
   const { units, truncated } = requestUnits(req);
-  return units.flatMap((unit) =>
-    merge(scanUnit(unit, index, seen))
+  // The path is read whole and by segment, and one value found both ways is one finding.
+  const path = units.filter((unit) => unit.part === 'path');
+  const groups = [path, ...units.slice(path.length).map((unit) => [unit])];
+  return groups.flatMap((group) =>
+    merge(group.flatMap((unit) => scanUnit(unit, index, seen)))
       .sort(
         (a, b) =>
           a.rawStart - b.rawStart ||
@@ -154,8 +161,8 @@ export function scan(req: RequestRecord, canaries: Canary[]): Finding[] {
       )
       .map((c): Finding => ({
         requestId: req.id,
-        part: unit.part,
-        partKey: unit.partKey,
+        part: c.part,
+        partKey: c.partKey,
         canaryType: c.needle.canaryType,
         transform: transform(c.needle),
         chain: c.chain,
@@ -164,7 +171,7 @@ export function scan(req: RequestRecord, canaries: Canary[]): Finding[] {
         decodedStart: c.decodedStart,
         decodedEnd: c.decodedStart + c.needle.text.length,
         location: 'plain',
-        truncated: unit.part === 'body' && truncated,
+        truncated: c.part === 'body' && truncated,
       })),
   );
 }

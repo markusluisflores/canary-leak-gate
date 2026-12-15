@@ -122,6 +122,22 @@ function bodyUnits(req: RequestRecord, body: string): Unit[] {
   return [{ part: 'body', partKey: '', offset: 0, text: body, query: false }];
 }
 
+/**
+ * The whole path, then each of its segments on its own. A base64 run goes through `/`, so in the
+ * whole path one that holds a `+` or a `/` begins at an earlier slash; and splitting alone would
+ * cut a digest sent with its `/` unencoded.
+ */
+function pathUnits(path: string): Unit[] {
+  const unit = (offset: number, text: string): Unit => ({
+    part: 'path',
+    partKey: '',
+    offset,
+    text,
+    query: false,
+  });
+  return [unit(0, path), ...Array.from(path.matchAll(/[^/]+/g), (m) => unit(m.index, m[0]))];
+}
+
 /** Everything in a request that leaves the browser, cut into strings in a fixed order. */
 export function requestUnits(req: RequestRecord): { units: Unit[]; truncated: boolean } {
   const { path, query } = splitUrl(req.url);
@@ -130,7 +146,7 @@ export function requestUnits(req: RequestRecord): { units: Unit[]; truncated: bo
   const headers = [...names].sort();
   const { text: body, truncated } = bodyView(req);
   const units: Unit[] = [
-    { part: 'path', partKey: '', offset: 0, text: path, query: false },
+    ...pathUnits(path),
     ...pairs(query, '&', 'query'),
     ...headers.map((name): Unit => ({
       part: 'header',
