@@ -52,6 +52,16 @@ const LAYERS = {
   json: (s: string) => JSON.stringify({ k: 'v', d: s }),
 };
 
+// What one step undoes, again without the detector's own decoders.
+const UNDO = {
+  url: (s: string) => decodeURIComponent(s),
+  form: (s: string) => decodeURIComponent(s.replaceAll('+', ' ')),
+  base64: (s: string) => Buffer.from(s, 'base64').toString('utf8'),
+  base64url: (s: string) => Buffer.from(s, 'base64url').toString('utf8'),
+  hex: (s: string) => Buffer.from(s, 'hex').toString('utf8'),
+  json: (s: string) => JSON.parse(`"${s}"`) as string,
+};
+
 const base: RequestRecord = {
   id: 'p',
   host: 'a.localhost',
@@ -113,7 +123,10 @@ describe('random canaries through random chains of up to three layers', () => {
             const inner = f.chain.at(-1)?.to ?? raw;
             expect(needles).toContain(inner.slice(f.decodedStart, f.decodedEnd).toLowerCase());
             expect(f.rawEnd).toBeLessThanOrEqual(raw.length);
-            if (f.chain[0]) expect(f.chain[0].from).toEqual([f.rawStart, f.rawEnd]);
+            const [first] = f.chain;
+            if (!first) continue;
+            expect(first.from).toEqual([f.rawStart, f.rawEnd]);
+            expect(UNDO[first.layer](raw.slice(f.rawStart, f.rawEnd))).toBe(first.to);
           }
         },
       ),

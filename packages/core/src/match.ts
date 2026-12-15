@@ -1,5 +1,6 @@
 import { decodeLayers, type DecodeStep } from './decode';
 import { buildNeedles } from './needles';
+import { offsetMap, type OffsetMap } from './offsets';
 import { requestUnits, type Unit } from './parts';
 import { indexNeedles, search, type Hit, type NeedleIndex } from './search';
 import type { Canary, Finding, Needle, RequestRecord } from './types';
@@ -17,19 +18,15 @@ const PARTIAL_FORMS = new Set([
   'last-no-punct',
 ]);
 
-/** One needle found along one decoding route, before routes to the same value are merged. */
+/** One needle found along one decoding chain, before chains to the same value are merged. */
 type Candidate = Hit & {
   chain: DecodeStep[];
   decodedStart: number;
   exactCase: boolean;
   rawStart: number;
   rawEnd: number;
-  /** The decoding steps up to any reading of JSON strings at the end. */
-  route: string;
-  /** Where the match sits in the text that `route` leads to, which tells two copies apart. */
-  at: Span;
-  /** The part of the unit the match takes up, which other routes may not report again. */
-  claim: Span;
+  /** Where the match sits in the unit's text, mapped back through every layer of the chain. */
+  span: Span;
 };
 
 type Span = { start: number; end: number };
@@ -63,67 +60,33 @@ function after(spans: Span[], at: number): number {
 
 /**
  * Keeps the preferred candidate of each value. Two candidates of one data type are the same value
- * if their claims overlap and they came by different routes; by the same route, only if they sit
- * in the same place in its text, so a value sent twice inside one token is reported twice.
+ * if they take up overlapping parts of the unit's text, whatever layers led to them; copies of a
+ * value sit in different places, however deeply they are encoded.
  */
 function merge(candidates: Candidate[]): Candidate[] {
-  type Owner = Span & { route: string; taken: Span[] };
-  const owners = new Map<string, Owner[]>();
-  return candidates.sort(preference).filter(({ needle, route, at, claim }) => {
-    const spans = owners.get(needle.canaryType) ?? [];
-    owners.set(needle.canaryType, spans);
-    const i = after(spans, claim.start);
-    const owner = spans[i];
-    if (!owner || owner.start >= claim.end) {
-      spans.splice(i, 0, { ...claim, route, taken: [at] });
-      return true;
-    }
-    if (owner.route !== route) return false;
-    const j = after(owner.taken, at.start);
-    if ((owner.taken[j]?.start ?? Infinity) < at.end) return false;
-    owner.taken.splice(j, 0, at);
+  const taken = new Map<string, Span[]>();
+  return candidates.sort(preference).filter(({ needle, span }) => {
+    const spans = taken.get(needle.canaryType) ?? [];
+    taken.set(needle.canaryType, spans);
+    const i = after(spans, span.start);
+    if ((spans[i]?.start ?? Infinity) < span.end) return false;
+    spans.splice(i, 0, span);
     return true;
   });
-}
-
-/** For each character of a JSON string literal's value, where it begins in the literal. */
-function sourceOffsets(literal: string): (at: number) => number {
-  if (!literal.includes('\\')) return (at) => at;
-  const offsets = [0];
-  for (let i = 0; i < literal.length; i = offsets.at(-1)!) {
-    let width = 1;
-    if (literal[i] === '\\') width = literal[i + 1] === 'u' ? 6 : 2;
-    offsets.push(i + width);
-  }
-  return (at) => offsets[at]!;
-}
-
-/**
- * The route of a chain, and a mapping from its last string back to the text the route leads to.
- * Reading a JSON string is not a new route: the same value is visible in the document itself.
- */
-function throughJson(unitText: string, chain: DecodeStep[]) {
-  let steps = chain.length;
-  while (chain[steps - 1]?.layer === 'json') steps--;
-  const route = chain
-    .slice(0, steps)
-    .map((s) => `${s.layer}:${s.from[0]}-${s.from[1]}`)
-    .join(' ');
-  // Innermost first, each built once: many matches can share one long string.
-  const strings = chain.slice(steps).map((step, i) => {
-    const parent = steps + i === 0 ? unitText : chain[steps + i - 1]!.to;
-    const [start, end] = step.from;
-    return { start, offset: sourceOffsets(parent.slice(start, end)) };
-  });
-  strings.reverse();
-  const map = (at: number) => strings.reduce((n, { start, offset }) => start + offset(n), at);
-  return { route, map };
 }
 
 function scanUnit(unit: Unit, index: NeedleIndex, seen: Map<string, Hit[]>): Candidate[] {
   const candidates: Candidate[] = [];
   // Offsets count from the start of the part, not of the unit cut from it.
   const shift = (at: number) => at + unit.offset;
+  // One map per step, however many chains and matches go through it: chains share their steps.
+  const maps = new Map<DecodeStep, OffsetMap>();
+  const toUnit = (chain: DecodeStep[], at: number) =>
+    chain.reduceRight((position, step, i) => {
+      let map = maps.get(step);
+      if (!map) maps.set(step, (map = offsetMap(chain[i - 1]?.to ?? unit.text, step)));
+      return map(position);
+    }, at);
   for (const { text, chain } of decodeLayers(unit.text, DEPTH, { query: unit.query })) {
     // The same decoded text turns up many times in a large body; it is searched once.
     let hits = seen.get(text);
@@ -133,26 +96,20 @@ function scanUnit(unit: Unit, index: NeedleIndex, seen: Map<string, Hit[]>): Can
     const [first, ...rest] = chain;
     const token = first && { start: shift(first.from[0]), end: shift(first.from[1]) };
     const moved = first ? [{ ...first, from: [token!.start, token!.end] as [number, number] }] : [];
-    const { route, map } = throughJson(unit.text, chain);
     for (const { needle, rank, start } of hits) {
       const end = start + needle.text.length;
-      let at = { start: map(start), end: map(end) };
-      if (route === '') at = { start: shift(at.start), end: shift(at.end) };
-      const claim = route === '' ? at : token!;
-      const decodedStart = token ? start : shift(start);
-      const raw = token ?? claim;
+      const span = { start: shift(toUnit(chain, start)), end: shift(toUnit(chain, end)) };
+      const raw = token ?? span;
       candidates.push({
         needle,
         rank,
         start,
         chain: [...moved, ...rest],
-        decodedStart,
+        decodedStart: token ? start : span.start,
         exactCase: text.startsWith(needle.text, start),
         rawStart: raw.start,
         rawEnd: raw.end,
-        route,
-        at,
-        claim,
+        span,
       });
     }
   }
@@ -192,7 +149,7 @@ export function scan(req: RequestRecord, canaries: Canary[]): Finding[] {
       .sort(
         (a, b) =>
           a.rawStart - b.rawStart ||
-          a.at.start - b.at.start ||
+          a.span.start - b.span.start ||
           a.needle.canaryType.localeCompare(b.needle.canaryType),
       )
       .map((c): Finding => ({

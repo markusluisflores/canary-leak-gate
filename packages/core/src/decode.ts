@@ -45,9 +45,11 @@ function spacePluses(segment: string, query: boolean): string {
   return segment.slice(0, start) + segment.slice(start).replaceAll('+', ' ');
 }
 
+export const PERCENT_RUN = /(?:%[0-9a-fA-F]{2})+/g;
+
 /** Decodes every %XX run; a `%` that does not start one is left as it is. */
 function decodeUrl(segment: string): string {
-  return segment.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => decodeHex(run.replaceAll('%', '')));
+  return segment.replace(PERCENT_RUN, (run) => decodeHex(run.replaceAll('%', '')));
 }
 
 /**

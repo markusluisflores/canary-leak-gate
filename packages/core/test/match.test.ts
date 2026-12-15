@@ -311,7 +311,65 @@ describe('partText', () => {
   });
 });
 
+describe('copies behind encodings', () => {
+  const url = encodeURIComponent(lower);
+  const hex = (s: string) => Buffer.from(s, 'utf8').toString('hex');
+
+  it.each([
+    ['URL-encoded strings in base64 JSON', b64(JSON.stringify([url, url]))],
+    ['base64 strings in base64 JSON', b64(JSON.stringify([b64(lower), b64(lower)]))],
+    [
+      'a plain and a base64 value in one JSON string',
+      JSON.stringify({ m: `${lower} ${b64(lower)}` }),
+    ],
+    ['a plain and a base64 string in hex JSON', hex(JSON.stringify([lower, b64(lower)]))],
+  ])('reports both copies: %s', (_, body) => {
+    expect(types(post(body), [email])).toEqual(['email', 'email']);
+  });
+
+  it('reports a plain and a URL-encoded copy in one path segment, each as the full email', () => {
+    const found = scan(request({ url: `http://a.localhost/a/${lower}/b/${url}` }), [email]);
+    expect(found.map((f) => f.transform)).toEqual([
+      'trim+lowercase(email)',
+      'trim+lowercase(email)',
+    ]);
+  });
+
+  it('reports both copies after multi-byte text in URL-encoded base64 JSON', () => {
+    const d = encodeURIComponent(b64(JSON.stringify([lower, '¿?é', lower])));
+    const found = scan(request({ url: `http://a.localhost/p?d=${d}` }), [email]);
+    expect(found).toHaveLength(2);
+  });
+
+  it('gives one finding for one value behind a path or two URL layers', () => {
+    const token = Buffer.from(lower).toString('base64url');
+    expect(scan(request({ url: `http://a.localhost/v1/${token}` }), [email])).toHaveLength(1);
+    const twice = encodeURIComponent(encodeURIComponent(b64(`em=${lower}`)));
+    expect(scan(post(twice), [email])).toHaveLength(1);
+  });
+});
+
 describe('large bodies', () => {
+  const list = JSON.stringify(Array.from({ length: 8000 }, () => ({ em: lower })));
+
+  it.each([
+    ['JSON stringified inside JSON', post(JSON.stringify({ data: list }), 'application/json')],
+    [
+      'URL-encoded JSON in a form value',
+      post(`d=${encodeURIComponent(list)}`, 'application/x-www-form-urlencoded'),
+    ],
+    ['base64 of a large JSON array', post(b64(list))],
+  ])(
+    'builds each offset map once: %s',
+    (_, req) => {
+      const started = performance.now();
+      expect(scan(req, [email])).toHaveLength(8000);
+      // Rebuilding the outer map for every inner string takes far longer than this.
+      expect(performance.now() - started).toBeLessThan(10_000);
+    },
+    120_000,
+  );
+
   it('maps offsets through a long JSON string in one pass', () => {
     const m = `\\u0041${lower} `.repeat(10_000);
     const started = performance.now();
