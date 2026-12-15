@@ -3,8 +3,9 @@ import { base64Tokens, hexTokens, pairValues, urlSegments } from './tokens';
 export type DecodeStep = {
   layer: 'url' | 'base64' | 'base64url' | 'hex' | 'json' | 'form';
   /**
-   * The span of the encoded token in the previous step's text (the input, for the first step), in
-   * UTF-16 code units, not bytes.
+   * The span of the encoded token in the previous step's text (the input to `decodeLayers`, for
+   * the first step), in UTF-16 code units, not bytes. `scan` rewrites the first step of each
+   * finding's chain: see `Finding.chain`.
    */
   from: [number, number];
   to: string;

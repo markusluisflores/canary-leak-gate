@@ -1,6 +1,12 @@
 import { PERCENT_RUN, type DecodeStep } from './decode';
 
-/** Where a position in the text a step leads to sits in the text the step was cut from. */
+/**
+ * Where a position in the text a step leads to sits in the text the step was cut from.
+ *
+ * For overlap tests only, never for offsets that are shown. The base64 and hex maps work from
+ * byte offsets: they are monotone, but an end can fall short of the exclusive end of the last
+ * character the match touches (base64 gives the start of the character holding the end byte).
+ */
 export type OffsetMap = (at: number) => number;
 
 /** How many bytes the UTF-8 sequence that begins at `at` takes, or the invalid piece of one. */

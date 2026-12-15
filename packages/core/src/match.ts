@@ -19,7 +19,7 @@ const PARTIAL_FORMS = new Set([
 ]);
 
 /** One needle found along one decoding chain, before chains to the same value are merged. */
-type Candidate = Hit & {
+type Candidate = Omit<Hit, 'start'> & {
   part: Part;
   partKey: string;
   chain: DecodeStep[];
@@ -37,13 +37,19 @@ const readsJson = (chain: DecodeStep[]) => chain.filter((s) => s.layer === 'json
 
 function preference(a: Candidate, b: Candidate): number {
   return (
+    // A whole value outranks a piece of one.
     Number(PARTIAL_FORMS.has(a.needle.form)) - Number(PARTIAL_FORMS.has(b.needle.form)) ||
+    // A longer needle outranks one inside it.
     b.needle.text.length - a.needle.text.length ||
+    // Fewer layers other than JSON: the shallower reading of the value.
     a.chain.length - readsJson(a.chain) - (b.chain.length - readsJson(b.chain)) ||
     // A value found both in the text and in its JSON string is reported as inside the JSON.
     readsJson(b.chain) - readsJson(a.chain) ||
+    // The match in the case the needle is written in.
     Number(b.exactCase) - Number(a.exactCase) ||
+    // The shorter outermost token, which says more exactly where the value is.
     a.rawEnd - a.rawStart - (b.rawEnd - b.rawStart) ||
+    // Needle order, so that the result never depends on the sort.
     a.rank - b.rank
   );
 }
@@ -107,7 +113,6 @@ function scanUnit(unit: Unit, index: NeedleIndex, seen: Map<string, Hit[]>): Can
         partKey: unit.partKey,
         needle,
         rank,
-        start,
         chain: [...moved, ...rest],
         decodedStart: token ? start : span.start,
         exactCase: text.startsWith(needle.text, start),

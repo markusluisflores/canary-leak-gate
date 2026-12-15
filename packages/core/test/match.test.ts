@@ -391,6 +391,23 @@ describe('path segments', () => {
   });
 });
 
+describe('the needle cache', () => {
+  const req = post(`${lower} ${name.value}`);
+  const found = (canaries: Canary[]) => scan(req, canaries).map((f) => f.canaryType);
+
+  it('gives each list its own findings, and a changed value its own index', () => {
+    expect(found([email])).toEqual(['email']);
+    expect(found([name])).toEqual(['name']);
+    expect(found([email])).toEqual(['email']);
+    const changing: Canary = { ...email };
+    expect(found([changing])).toEqual(['email']);
+    changing.value = 'Other.Person@Example.Test';
+    expect(found([changing])).toEqual([]);
+    changing.value = email.value;
+    expect(found([changing])).toEqual(['email']);
+  });
+});
+
 describe('merging', () => {
   it('is per data type: a name inside an email is reported as well', () => {
     const canaries: Canary[] = [{ type: 'email', value: 'quorvalen.tessbrook@example.test' }, name];

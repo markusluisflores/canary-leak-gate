@@ -51,6 +51,12 @@ export type Finding = {
   partKey: string;
   canaryType: DataType;
   transform: string;
+  /**
+   * The layers peeled off to reach the match, outermost first; empty if it was found as sent. The
+   * first step's `from` is rewritten into `partText` coordinates, so it equals
+   * `[rawStart, rawEnd]`. The `from` of every later step stays relative to the previous step's
+   * `to`, as `decodeLayers` returns it.
+   */
   chain: DecodeStep[];
   rawStart: number;
   rawEnd: number;
