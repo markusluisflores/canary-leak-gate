@@ -3,5 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@noble/hashes": "^2.5.0"
+  }
 }
