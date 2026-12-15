@@ -33,8 +33,14 @@ function bodyView({ bodyBytes, bodyText = '' }: RequestRecord) {
 /** Whether the body is longer than what `scan` reads of it. */
 export const isTruncated = (req: RequestRecord): boolean => bodyView(req).truncated;
 
-const header = (req: RequestRecord, name: string) =>
-  Object.entries(req.headers).find(([key]) => key.toLowerCase() === name)?.[1];
+/** Every value sent under a lowercase name, joined as HTTP joins repeated fields. */
+function header({ headers }: RequestRecord, name: string): string | undefined {
+  const values = Object.entries(headers).flatMap(([key, value]) =>
+    key.toLowerCase() === name ? [value] : [],
+  );
+  if (values.length === 0) return undefined;
+  return values.join(name === 'cookie' ? '; ' : ', ');
+}
 
 /** The path and query as sent: nothing is re-encoded, and a fragment is never sent. */
 function splitUrl(url: string) {
@@ -119,10 +125,9 @@ function bodyUnits(req: RequestRecord, body: string): Unit[] {
 /** Everything in a request that leaves the browser, cut into strings in a fixed order. */
 export function requestUnits(req: RequestRecord): { units: Unit[]; truncated: boolean } {
   const { path, query } = splitUrl(req.url);
-  const headers = Object.keys(req.headers)
-    .map((name) => name.toLowerCase())
-    .filter((name) => name !== 'cookie')
-    .sort();
+  const names = new Set(Object.keys(req.headers).map((name) => name.toLowerCase()));
+  names.delete('cookie');
+  const headers = [...names].sort();
   const { text: body, truncated } = bodyView(req);
   const units: Unit[] = [
     { part: 'path', partKey: '', offset: 0, text: path, query: false },

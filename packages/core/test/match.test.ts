@@ -320,3 +320,19 @@ describe('large bodies', () => {
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 120_000);
 });
+
+describe('repeated header names', () => {
+  it('scans every value of a name that differs only in case', () => {
+    const req = request({
+      headers: { 'X-A': 'nothing', 'x-a': lower, Cookie: 'a=1', cookie: `em=${lower}` },
+    });
+    const found = scan(req, [email]);
+    expect(found.map((f) => [f.part, f.partKey])).toEqual([
+      ['header', 'x-a'],
+      ['cookie', 'em'],
+    ]);
+    for (const f of found) {
+      expect(partText(req, f.part, f.partKey).slice(f.rawStart, f.rawEnd)).toBe(lower);
+    }
+  });
+});
