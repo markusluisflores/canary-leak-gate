@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=./policy.schema.json
+# Which canary data each host may receive. A hashed or encoded value counts as its data type.
+version: 1
+dataTypes: [email, phone, sin, postal, name] # the canaries this suite plants
+default: deny # any canary to an unlisted host is a violation
+hosts:
+  - host: app.prequal.localhost # first party: the form page
+    allow: [email, phone, sin, postal, name]
+  - host: api.prequal.localhost # first party: the API
+    allow: [email, phone, sin, postal, name]
+  - host: analytics.metricly.localhost
+    category: analytics
+    allow: [] # page views only; no canaries
+  - host: pixel.adco.localhost
+    category: ads
+    allow: [] # a hashed email is still an email
+  - host: replay.sessioncam.localhost
+    category: session-replay
+    allow: []
+  - host: errors.bugtrail.localhost
+    category: error-reporting
+    allow: []
+  - host: chat.helpbot.localhost
+    category: ai
+    allow: [] # prompts must be redacted before sending
+    note: 'AI vendor: prompts must not contain applicant data'
