@@ -1,4 +1,8 @@
-/** 0 passed, 1 violations, 2 policy or input invalid, 3 capture incomplete (seed 4.8). */
+/**
+ * 0 passed, 1 violations, 2 policy or input invalid, 3 capture incomplete or internal error
+ * (seed 4.8). A runner must turn any other uncaught error into 3: Node would exit 1, which reads
+ * as violations.
+ */
 export type ExitCode = 0 | 1 | 2 | 3;
 
 export type RunOutcome = {
