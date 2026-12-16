@@ -233,6 +233,7 @@ describe('host matching', () => {
     for (const other of [
       'adco.localhost',
       '.adco.localhost',
+      'x..adco.localhost',
       'eviladco.localhost',
       'evil-adco.localhost',
       'pixel.adco.localhost.evil.test',
@@ -299,6 +300,18 @@ describe('prompt location', () => {
 
     expect(judge(committed, query).map((v) => v.location)).toEqual(['plain']);
     expect(judge(committed, plainEmail('chat.helpbot.localhost'))[0]?.location).toBe('plain');
+  });
+
+  it('is plain for a JSON value outside the body that repeats a prompt', () => {
+    const req = request('chat.helpbot.localhost', {
+      url: `http://chat.helpbot.localhost/c?d={"e":"${lower}"}`,
+      bodyText: JSON.stringify({ prompt: lower }),
+    });
+
+    expect(judge(committed, req).map((v) => [v.part, v.location])).toEqual([
+      ['query', 'plain'],
+      ['body', 'prompt'],
+    ]);
   });
 
   it('reads deeply nested content without overflowing', () => {

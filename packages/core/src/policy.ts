@@ -176,8 +176,9 @@ export function evaluate(policy: Policy, req: RequestRecord, findings: Finding[]
   const prompts =
     rule?.category === 'ai' && denied.length > 0 ? promptStrings(req) : new Set<string>();
   return denied.map((finding) => {
-    const [outer] = finding.chain;
-    const inPrompt = finding.part === 'body' && outer?.layer === 'json' && prompts.has(outer.to);
+    // Only a JSON body has prompts, and there the first layer is always the string literal.
+    const literal = finding.part === 'body' ? finding.chain[0]?.to : undefined;
+    const inPrompt = literal !== undefined && prompts.has(literal);
     return { ...finding, rule: rule?.host ?? null, location: inPrompt ? 'prompt' : 'plain' };
   });
 }
