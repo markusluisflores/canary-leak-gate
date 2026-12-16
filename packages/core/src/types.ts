@@ -1,3 +1,5 @@
+import type { DecodeStep } from './decode';
+
 export type DataType = 'email' | 'phone' | 'sin' | 'postal' | 'name';
 
 /** A fake personal value planted in a flow, as the user types it. */
@@ -24,4 +26,43 @@ export type Needle = {
   render: Rendering;
   ignoreCase: boolean;
   boundary: Boundary;
+};
+
+export type Part = 'path' | 'query' | 'header' | 'cookie' | 'body';
+
+/** One outgoing request, as the fixture captured it or a reader typed it. */
+export type RequestRecord = {
+  id: string;
+  host: string;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  bodyBytes?: Uint8Array;
+  /** UTF-8 view of `bodyBytes` when that is valid UTF-8, else absent. */
+  bodyText?: string;
+  bodySha256?: string;
+  initiator: 'fetch' | 'beacon' | 'xhr' | 'image' | 'other';
+};
+
+/** One canary leaving in one place. `scan` says how the offsets are counted. */
+export type Finding = {
+  requestId: string;
+  part: Part;
+  partKey: string;
+  canaryType: DataType;
+  transform: string;
+  /**
+   * The layers peeled off to reach the match, outermost first; empty if it was found as sent. The
+   * first step's `from` is rewritten into `partText` coordinates, so it equals
+   * `[rawStart, rawEnd]`. The `from` of every later step stays relative to the previous step's
+   * `to`, as `decodeLayers` returns it.
+   */
+  chain: DecodeStep[];
+  rawStart: number;
+  rawEnd: number;
+  decodedStart: number;
+  decodedEnd: number;
+  /** `scan` always sets `plain`; the policy evaluator sets `prompt`. */
+  location: 'plain' | 'prompt';
+  truncated: boolean;
 };

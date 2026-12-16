@@ -3,8 +3,9 @@ import { base64Tokens, hexTokens, pairValues, urlSegments } from './tokens';
 export type DecodeStep = {
   layer: 'url' | 'base64' | 'base64url' | 'hex' | 'json' | 'form';
   /**
-   * The span of the encoded token in the previous step's text (the input, for the first step), in
-   * UTF-16 code units, not bytes.
+   * The span of the encoded token in the previous step's text (the input to `decodeLayers`, for
+   * the first step), in UTF-16 code units, not bytes. `scan` rewrites the first step of each
+   * finding's chain: see `Finding.chain`.
    */
   from: [number, number];
   to: string;
@@ -45,9 +46,11 @@ function spacePluses(segment: string, query: boolean): string {
   return segment.slice(0, start) + segment.slice(start).replaceAll('+', ' ');
 }
 
+export const PERCENT_RUN = /(?:%[0-9a-fA-F]{2})+/g;
+
 /** Decodes every %XX run; a `%` that does not start one is left as it is. */
 function decodeUrl(segment: string): string {
-  return segment.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => decodeHex(run.replaceAll('%', '')));
+  return segment.replace(PERCENT_RUN, (run) => decodeHex(run.replaceAll('%', '')));
 }
 
 /**
