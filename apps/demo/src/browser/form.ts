@@ -1,5 +1,5 @@
 import type { Wire } from '../wire';
-import { perform, urlFor } from './send.js';
+import { perform, refererOf, urlFor } from './send.js';
 
 type Canary = { type: 'email' | 'phone' | 'sin' | 'postal' | 'name'; value: string };
 type Plan = { id: string; ok: true; plan: Wire } | { id: string; ok: false; error: string };
@@ -41,7 +41,7 @@ function canaries(): Canary[] {
 
 /** The Referer is the page's own address: move the address, then let fetch send it whole. */
 function prepareReferer(p: Wire): void {
-  const referer = p.headers['referer'];
+  const referer = refererOf(p.headers);
   if (referer === undefined) return;
   const target = new URL(referer);
   history.pushState(null, '', target.pathname + target.search);
@@ -165,7 +165,8 @@ form.addEventListener('submit', async (event) => {
     // A Referer send moves the page address, so it goes last.
     plans.sort(
       (a, b) =>
-        Number(a.ok && 'referer' in a.plan.headers) - Number(b.ok && 'referer' in b.plan.headers),
+        Number(a.ok && refererOf(a.plan.headers) !== undefined) -
+        Number(b.ok && refererOf(b.plan.headers) !== undefined),
     );
     results = [];
     for (const plan of plans) results.push(await play(plan));

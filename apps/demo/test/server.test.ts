@@ -136,6 +136,8 @@ describe('vendor sinks', () => {
     const r = await call('pixel.adco.localhost', 'POST', '/tr', Buffer.alloc(9 * 1024 * 1024));
     expect(r.status).toBe(413);
     expect(await received('pixel.adco.localhost')).toHaveLength(0);
+    const list = await call('pixel.adco.localhost', 'GET', '/__received');
+    expect(list.headers['x-demo-dropped']).toBe('1'); // so a completeness check can fail loudly
   });
 
   it('serves nothing on an unknown host', async () => {

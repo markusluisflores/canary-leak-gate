@@ -18,6 +18,8 @@ const MAX_RECORDS = 5000;
 /** Ground truth for the completeness check: every request that reached a vendor host. */
 export class Sink {
   private records: Received[] = [];
+  /** Requests the sink could not keep. A completeness check must fail when this is not 0. */
+  dropped = 0;
 
   record(r: {
     host: string;
@@ -26,7 +28,10 @@ export class Sink {
     headers: Record<string, string>;
     body: Uint8Array;
   }): void {
-    if (this.records.length >= MAX_RECORDS) return;
+    if (this.records.length >= MAX_RECORDS) {
+      this.dropped++;
+      return;
+    }
     this.records.push({
       host: r.host,
       method: r.method,
@@ -45,5 +50,6 @@ export class Sink {
 
   reset(): void {
     this.records = [];
+    this.dropped = 0;
   }
 }

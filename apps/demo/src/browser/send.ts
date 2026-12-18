@@ -19,11 +19,15 @@ export function urlFor(p: Wire, scheme = 'http'): string {
 /** The body object the entry's `bodyType` names. */
 export function makeBody(p: Wire): BodyInit | undefined {
   const type = p.headers['content-type'] ?? '';
+  const textOnly =
+    p.bodyType === 'string' || p.bodyType === 'formdata' || p.bodyType === 'urlsearchparams';
+  if (textOnly && p.bodyBase64 !== undefined)
+    throw new Error(`a ${p.bodyType} body cannot carry bytes (entry would be corrupted)`);
   switch (p.bodyType) {
     case 'none':
       return undefined;
     case 'string':
-      return p.bodyText ?? new TextDecoder().decode(bytesOf(p));
+      return p.bodyText ?? '';
     case 'blob':
       return new Blob([bytesOf(p)], { type });
     case 'file':
@@ -38,6 +42,12 @@ export function makeBody(p: Wire): BodyInit | undefined {
     case 'urlsearchparams':
       return new URLSearchParams(p.bodyText ?? '');
   }
+}
+
+/** The Referer the entry wants, whatever the case of its header name. */
+export function refererOf(headers: Record<string, string>): string | undefined {
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === 'referer');
+  return key === undefined ? undefined : headers[key];
 }
 
 /** Headers a script may set; the Referer is the page's to decide. */
@@ -73,7 +83,7 @@ export async function perform(p: Wire): Promise<string> {
       };
       const body = makeBody(p);
       if (body !== undefined) init.body = body;
-      if (p.headers['referer'] !== undefined) init.referrerPolicy = 'unsafe-url';
+      if (refererOf(p.headers) !== undefined) init.referrerPolicy = 'unsafe-url';
       await fetch(url, init);
       return p.transport;
     }

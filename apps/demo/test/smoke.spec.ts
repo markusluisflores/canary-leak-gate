@@ -63,6 +63,12 @@ for (const entry of entries) {
       expect(received.map((r) => r.host).sort()).toEqual(
         ['api.prequal.localhost', entry.expectedHost].sort(),
       );
+      const sent = interpret(
+        entry,
+        CANARIES.map(({ type, value }) => ({ type, value })),
+      );
+      for (const r of received)
+        expect(Buffer.from(r.bodyBase64, 'base64').toString()).toBe(sent.body);
       return;
     }
 
@@ -71,6 +77,11 @@ for (const entry of entries) {
     expect(got!.host).toBe(entry.expectedHost);
     if (entry.via === 'webSocket') {
       expect(got!.method).toBe('WEBSOCKET');
+      const frame = interpret(
+        entry,
+        CANARIES.map(({ type, value }) => ({ type, value })),
+      );
+      expect(Buffer.from(got!.bodyBase64, 'base64').toString()).toBe(frame.body);
       return;
     }
 

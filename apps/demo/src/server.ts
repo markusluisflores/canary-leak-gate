@@ -222,7 +222,10 @@ export async function startDemoServer(
     if (pathname === '/__received' && method === 'GET') {
       if (!isLoopback(req)) return reply(res, 403, 'loopback only\n');
       const rows = sink.received(query.get('all') === '1' ? undefined : hostname);
-      return reply(res, 200, JSON.stringify(rows), { 'content-type': 'application/json' });
+      return reply(res, 200, JSON.stringify(rows), {
+        'content-type': 'application/json',
+        'x-demo-dropped': String(sink.dropped),
+      });
     }
     if (pathname === '/__reset') {
       if (method !== 'POST' || !isLoopback(req) || req.headers['x-demo-control'] !== '1')
@@ -257,7 +260,10 @@ export async function startDemoServer(
     try {
       body = await readBody(req, MAX_BODY);
     } catch (err) {
-      if (err instanceof TooLarge) return reply(res, 413, 'too large\n');
+      if (err instanceof TooLarge) {
+        sink.dropped++;
+        return reply(res, 413, 'too large\n');
+      }
       throw err;
     }
     sink.record({
