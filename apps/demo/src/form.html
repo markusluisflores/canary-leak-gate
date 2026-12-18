@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prequal Lending (FICTIONAL demo)</title>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        max-width: 34rem;
+        margin: 0 auto;
+        padding: 1rem;
+      }
+      .banner {
+        background: #fff3cd;
+        border: 2px solid #8a6d00;
+        padding: 0.5rem 0.75rem;
+        font-weight: 600;
+      }
+      label {
+        display: block;
+        margin-top: 0.75rem;
+      }
+      input {
+        display: block;
+        width: 100%;
+        padding: 0.4rem;
+        font: inherit;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 1rem;
+        padding: 0.5rem 1rem;
+        font: inherit;
+      }
+      footer {
+        margin-top: 2rem;
+        font-size: 0.85rem;
+        color: #444;
+      }
+    </style>
+  </head>
+  <body data-state="ready">
+    <p class="banner" role="note">
+      FICTIONAL DEMO. Prequal Lending is a made-up company for a privacy test. Enter only fake data.
+    </p>
+    <h1>Prequal Lending: check your eligibility</h1>
+    <form id="apply" autocomplete="off">
+      <label>Email <input name="email" type="text" /></label>
+      <label>Phone <input name="phone" type="text" /></label>
+      <label
+        >Social Insurance Number (format only, not real) <input name="sin" type="text"
+      /></label>
+      <label>Postal code <input name="postal" type="text" /></label>
+      <label>Full name <input name="name" type="text" /></label>
+      <button type="submit">Check my eligibility</button>
+    </form>
+    <output id="status" role="status"></output>
+    <footer>
+      Prequal Lending does not exist. This page is part of the Canary Leak Gate test demo.
+    </footer>
+    <script type="module" src="/form.js"></script>
+  </body>
+</html>
