@@ -22,7 +22,7 @@ Anything not in the acceptance criteria (design doc section 8) goes here with a 
 
 ## Checkpoints
 
-- 2026-12-18: Checkpoint 1 (end of D5, the `catalogue` workflow green on CI) was not met on its day: Tasks 8 to 10 were still to build. Recorded by the docs revision `docs/revise-before-task8`.
+- 2026-12-18: Checkpoint 1 (end of D5, the `catalogue` workflow green on CI) was not met on its day: Tasks 8 to 10 were still to build.
 
 ## Ideas for later
 
