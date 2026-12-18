@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Canary Leak Gate privacy policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "dataTypes", "default", "hosts"],
+  "properties": {
+    "version": { "const": 1 },
+    "dataTypes": { "allOf": [{ "$ref": "#/definitions/dataTypes" }], "minItems": 1 },
+    "default": { "const": "deny" },
+    "hosts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["host", "allow"],
+        "properties": {
+          "host": {
+            "type": "string",
+            "pattern": "^(\\*\\.)?[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\.?$"
+          },
+          "category": { "type": "string" },
+          "allow": { "$ref": "#/definitions/dataTypes" },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "dataTypes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["email", "phone", "sin", "postal", "name"] }
+    }
+  }
+}
