@@ -12,7 +12,7 @@
     "lint": "eslint . && prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test --pass-with-no-tests",
+    "e2e": "playwright test",
     "build": "npm run build --workspaces --if-present",
     "prepare": "husky",
     "catalogue:validate": "tsx scripts/validate-catalogue.ts",
