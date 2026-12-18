@@ -57,7 +57,8 @@ function scriptHeaders(p: Wire): Record<string, string> {
   );
 }
 
-/** Send one request the way its entry says. Resolves once the browser has finished the send. */
+/** Send one request the way its entry says. Fetch, XHR and image resolve when the
+ * send is done; a beacon or fetchLater resolves once queued, so a reader waits before checking the sink. */
 export async function perform(p: Wire): Promise<string> {
   const url = urlFor(p);
   const headers = scriptHeaders(p);

@@ -235,6 +235,21 @@ describe('the fake lender page', () => {
     expect(plans[0]!.error).toMatch(/cookie/);
   });
 
+  it('fails one entry, not the batch, when its canary cannot be encoded', async () => {
+    const r = await call(
+      'app.prequal.localhost',
+      'POST',
+      '/__plan',
+      // a lone surrogate, as JSON text: parsing gives a string encodeURIComponent rejects
+      '{"entries":["leak-analytics-postal-plain-query","leak-adpixel-meta-udem-image"],' +
+        '"canaries":[{"type":"postal","value":"T2P \\ud800"},{"type":"email","value":"A@B.Test"}]}',
+      { 'content-type': 'application/json' },
+    );
+    expect(r.status).toBe(200);
+    const { plans } = JSON.parse(r.body.toString()) as { plans: { ok: boolean }[] };
+    expect(plans.map((p) => p.ok)).toEqual([false, true]);
+  });
+
   it('rejects a malformed or oversized plan request', async () => {
     const post = (b: string | Buffer) =>
       call('app.prequal.localhost', 'POST', '/__plan', b, { 'content-type': 'application/json' });

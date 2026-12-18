@@ -52,7 +52,7 @@ function prepareReferer(p: Wire): void {
 }
 
 function viaWorker(p: Wire): Promise<void> {
-  return new Promise((resolve, reject) => {
+  const sent = new Promise<void>((resolve, reject) => {
     const worker = new Worker('/worker.js', { type: 'module' });
     worker.onmessage = (e: MessageEvent<{ ok: boolean; error?: string }>) => {
       worker.terminate();
@@ -62,6 +62,7 @@ function viaWorker(p: Wire): Promise<void> {
     worker.onerror = () => reject(new Error('worker failed'));
     worker.postMessage(p);
   });
+  return withTimeout(sent, 5000);
 }
 
 async function viaServiceWorker(p: Wire): Promise<void> {
@@ -71,12 +72,13 @@ async function viaServiceWorker(p: Wire): Promise<void> {
       .then(() => navigator.serviceWorker.ready),
     3000,
   );
-  await new Promise<void>((resolve, reject) => {
+  const reply = new Promise<void>((resolve, reject) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = (e: MessageEvent<{ ok: boolean; error?: string }>) =>
       e.data.ok ? resolve() : reject(new Error(e.data.error));
     reg.active?.postMessage(p, [channel.port2]);
   });
+  await withTimeout(reply, 5000);
 }
 
 function viaWebSocket(p: Wire): Promise<void> {
@@ -147,29 +149,36 @@ async function submitOwnApi(values: Canary[]): Promise<Result[]> {
   return [];
 }
 
+/** Every path ends with `data-state=done`, so a reader waiting on it never hangs. */
+async function run(): Promise<Result[]> {
+  const values = canaries();
+  if (entryIds.length === 0) return submitOwnApi(values);
+  const res = await fetch('/__plan', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ entries: entryIds, canaries: values }),
+  });
+  const { plans } = (await res.json()) as { plans: Plan[] };
+  // A Referer send moves the page address, so it goes last.
+  plans.sort(
+    (a, b) =>
+      Number(a.ok && refererOf(a.plan.headers) !== undefined) -
+      Number(b.ok && refererOf(b.plan.headers) !== undefined),
+  );
+  const results: Result[] = [];
+  for (const plan of plans) results.push(await play(plan));
+  return results;
+}
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   document.body.dataset['state'] = 'running';
   status.value = 'Sending…';
-  const values = canaries();
   let results: Result[];
-  if (entryIds.length === 0) {
-    results = await submitOwnApi(values);
-  } else {
-    const res = await fetch('/__plan', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ entries: entryIds, canaries: values }),
-    });
-    const { plans } = (await res.json()) as { plans: Plan[] };
-    // A Referer send moves the page address, so it goes last.
-    plans.sort(
-      (a, b) =>
-        Number(a.ok && refererOf(a.plan.headers) !== undefined) -
-        Number(b.ok && refererOf(b.plan.headers) !== undefined),
-    );
-    results = [];
-    for (const plan of plans) results.push(await play(plan));
+  try {
+    results = await run();
+  } catch (err) {
+    results = entryIds.map((id) => ({ id, status: 'error' as const, detail: String(err) }));
   }
   window.__demoResults = results;
   status.value = `Done (${results.length} request${results.length === 1 ? '' : 's'} played).`;

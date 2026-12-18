@@ -42,3 +42,10 @@ entry. Decisions the catalogue left open:
 
 The page never sends from `pagehide` or `visibilitychange`, and never uses a `SharedWorker`:
 neither is captured (`docs/spikes/capture-matrix.md`).
+
+When a flow ends: the page sets `body[data-state=done]` once every send has finished for fetch, XHR and
+image, and once queued for a beacon or `fetchLater`. Wait before reading the sink (500 ms in the
+capture matrix). A header name no script can set (`Cookie`, `Host`, `Origin`, `Sec-*` and the rest
+of the Fetch spec's list) throws `InterpretError`, like a cookie entry. `GET /__received` also
+returns `x-demo-dropped`, the count of requests the sink could not keep; a completeness check must
+fail when it is not 0.

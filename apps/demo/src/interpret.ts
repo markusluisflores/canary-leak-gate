@@ -52,7 +52,10 @@ function formEncode(s: string): string {
 function b64(bytes: Uint8Array, urlSafe: boolean, padding: boolean): string {
   let out = Buffer.from(bytes).toString('base64');
   if (urlSafe) out = out.replaceAll('+', '-').replaceAll('/', '_');
-  return padding ? out : out.replace(/=+$/, '');
+  if (padding) return out;
+  let end = out.length;
+  while (end > 0 && out[end - 1] === '=') end--;
+  return out.slice(0, end);
 }
 
 function digest(algo: string, s: string, args: Record<string, unknown>): string {
@@ -237,6 +240,36 @@ const encodePath = (s: string) => s.split('/').map(encodeURIComponent).join('/')
 
 const FORM = 'application/x-www-form-urlencoded';
 
+/** Headers a page script cannot set (the Fetch spec's forbidden names); Referer is handled apart. */
+const FORBIDDEN_HEADERS = new Set([
+  'accept-charset',
+  'accept-encoding',
+  'access-control-request-headers',
+  'access-control-request-method',
+  'connection',
+  'content-length',
+  'cookie',
+  'cookie2',
+  'date',
+  'dnt',
+  'expect',
+  'host',
+  'keep-alive',
+  'origin',
+  'permissions-policy',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'user-agent',
+  'via',
+]);
+
+function forbiddenHeader(name: string): boolean {
+  const n = name.toLowerCase();
+  return FORBIDDEN_HEADERS.has(n) || n.startsWith('sec-') || n.startsWith('proxy-');
+}
+
 /** The content type a vendor script would send for this value. */
 function contentType(lastOp: string | undefined, body: Value): string {
   if (typeof body !== 'string') return 'application/octet-stream';
@@ -281,6 +314,10 @@ export function interpret(entry: CatalogueEntry, canaries: Canary[]): OutboundRe
       path += `/${encodePath(str(value, 'path'))}`;
       break;
     case 'header':
+      if (forbiddenHeader(entry.partKey))
+        throw new InterpretError(
+          `header ${entry.partKey}: a page script cannot set this header, so it cannot be sent`,
+        );
       headers[entry.partKey] = str(value, 'header');
       break;
     case 'body':

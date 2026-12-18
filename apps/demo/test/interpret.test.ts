@@ -409,6 +409,23 @@ describe('interpret: placement', () => {
     );
   });
 
+  it('refuses a header name no page script can set', () => {
+    for (const name of [
+      'Cookie',
+      'origin',
+      'Host',
+      'User-Agent',
+      'Content-Length',
+      'Sec-Fetch-Mode',
+    ])
+      expect(() => interpret(entry({ part: 'header', partKey: name }), CANARIES), name).toThrow(
+        /cannot set this header/,
+      );
+    expect(() =>
+      interpret(entry({ part: 'header', partKey: 'X-Bugtrail-User' }), CANARIES),
+    ).not.toThrow();
+  });
+
   it('refuses a cookie, which no script can set for another host', () => {
     expect(() => interpret(entry({ part: 'cookie', partKey: '_mt_uid' }), CANARIES)).toThrow(
       /cookie/,

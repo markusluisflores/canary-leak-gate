@@ -198,8 +198,12 @@ export async function startDemoServer(
       try {
         return { id, ok: true, plan: toWire(interpret(entry, canaries as Canary[])) };
       } catch (err) {
-        if (err instanceof InterpretError) return { id, ok: false, error: err.message };
-        throw err;
+        // Any failure is this entry's: one bad entry must not fail the batch.
+        return {
+          id,
+          ok: false,
+          error: err instanceof InterpretError ? err.message : `internal error: ${String(err)}`,
+        };
       }
     });
     reply(res, 200, JSON.stringify({ plans }), { 'content-type': 'application/json' });
@@ -360,7 +364,10 @@ export async function startDemoServer(
     await listen(make(), '::1', port);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (code !== 'EADDRNOTAVAIL' && code !== 'EAFNOSUPPORT') throw err;
+    if (code !== 'EADDRNOTAVAIL' && code !== 'EAFNOSUPPORT') {
+      v4.close();
+      throw err;
+    }
     ipv6 = false;
     servers.pop();
   }
@@ -385,9 +392,15 @@ export async function startDemoServer(
 // CLI: npm run start -w @canary-leak-gate/demo (port from DEMO_PORT, default 4310)
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const wanted = Number(process.env['DEMO_PORT'] ?? 4310);
-  startDemoServer({ port: wanted }).then((s) => {
-    process.stdout.write(
-      `Prequal Lending (fictional demo) on http://${APP_HOST}:${s.port}/ (ipv6: ${s.ipv6})\n`,
-    );
-  });
+  startDemoServer({ port: wanted }).then(
+    (s) => {
+      process.stdout.write(
+        `Prequal Lending (fictional demo) on http://${APP_HOST}:${s.port}/ (ipv6: ${s.ipv6})\n`,
+      );
+    },
+    (err: unknown) => {
+      process.stderr.write(`demo server failed to start: ${String(err)}\n`);
+      process.exitCode = 1;
+    },
+  );
 }
