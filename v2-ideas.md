@@ -20,6 +20,10 @@ Anything not in the acceptance criteria (design doc section 8) goes here with a 
 4. "Try the detector" paste box
 5. Firefox cross-check project
 
+## Checkpoints
+
+- 2026-12-18: Checkpoint 1 (end of D5, the `catalogue` workflow green on CI) was not met on its day: Tasks 8 to 10 were still to build.
+
 ## Ideas for later
 
 All raised 2026-12-12 by the design session (from the seed reviewer's list) unless noted.

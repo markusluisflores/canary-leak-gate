@@ -1,6 +1,7 @@
 # Canary Leak Gate: Design
 
 > **Status:** **approved by Markus, 2026-12-12** ("Opus for the catalogue, approve the design"). Supersedes the open items of `docs/requirements-seed.md`; where this file and the seed disagree, this file wins. The seed stays the reference for detector detail (sections 4.1 to 4.8, 5, 6): this design restates only what it changes or decides.
+> **Revised 2026-12-18** (docs branch `docs/revise-before-task8`, before Task 8) for five decisions Markus approved that day: decision 11 (route-based capture, no wrapper), 14 (a captured blind spot is "caught although declared"), 15 (unload sends are a declared blind spot), 16 (a body over 1 MiB fails the run with exit 3), 17 (prompt findings carry message index and role). Acceptance criteria touched: AC2 (section 8); nothing else (see the note in section 8).
 > **Tier:** Standard. **T2 applies** (the catalogue is a self-authored oracle); the Opus seed review (seed section 15) counts as the one T2 consult, on the condition that the sealed hold-out and by-category headline are in v1 (they are, section 6).
 > **Name:** Canary Leak Gate. GitHub repo `markusluisflores/canary-leak-gate`; the local folder is `C:\ClaudeProjects\canary-leak-gate` (renamed from `canary-run` on 2026-12-12).
 
@@ -22,7 +23,7 @@ A Playwright fixture plants unique, fake personal data (email, phone, SIN-format
 - G3. A capture matrix (`docs/spikes/capture-matrix.md`) filled from runs, and a capture-completeness test that fails loudly.
 - G4. A site a hiring manager can read in 60 seconds and an engineer in 10 minutes (seed 7.2).
 
-**Non-goals:** a generic PII scanner; legal-compliance claims; server-side forwarding, WebSocket, service-worker, Web Worker and `fetchLater()` traffic (declared blind spots); storage writes; npm publishing; Firefox or WebKit as gate browsers.
+**Non-goals:** a generic PII scanner; legal-compliance claims; server-side forwarding, WebSocket, service-worker, Web Worker and `fetchLater()` traffic, and requests sent while the page unloads (declared blind spots; a declared blind spot the gate does capture is reported as "caught although declared", decision 14, as the Web Worker one was in the Task 2 spike); storage writes; npm publishing; Firefox or WebKit as gate browsers.
 
 **Anti-goals (a failure even if it works):** a headline number that cannot fail; UI work that takes days from the detector, catalogue or gate; README or resume claims that are not yet true; claims of being first.
 
@@ -44,9 +45,13 @@ $0 (GitHub Actions and Pages only, public repo, MIT) **(user)**. Fake data on fa
 | 8 | The cut ladder in section 9 | user |
 | 9 | `*.localhost` vendor hosts (confirmed or replaced by the day-2 spike); findings JSON bundled at build, `connect-src 'none'`; SHA-384 out, decode depth 3; SIN canary with leading 0, "format-valid, not guaranteed unissued"; privacy stance of seed Q10; cite, never copy, GPL or unlicensed prior art; offering the matcher upstream is v2 | call (accepted with the cut ladder) |
 | 10 | All hashes, including MD5, from `@noble/hashes` (one synchronous path in Node and browser) | call, from seed D4 reviewer note |
-| 11 | Capture: init-script wrapper primary for non-string bodies, vendor-sink completeness cross-check; the day-2 matrix decides the final design; the wrapper sits behind one interface so an upstream Playwright fix is a one-file swap | call, seed 4.5 |
+| 11 | Capture: **a pass-through `context.route('**/*', r => r.fallback())`, bodies read from `context.on('request')`, no init-script wrapper**, `runFlow` waits at least 500 ms before closing the context, and the vendor-sink completeness cross-check stays. Decided by the day-2 matrix (`docs/spikes/capture-matrix.md`): a plain request event loses `Blob` and `File` bodies in Chromium, a route keeps them, and the wrapper missed form submits and workers and made fetch bodies vanish from the events. Capture stays behind one interface so another source can replace it. Not captured: unload sends, `SharedWorker`, a disk-picked file inside `FormData`, `fetchLater()`, WebSocket frames, server forwarding (README limits). Revised 2026-12-18; the original read "init-script wrapper primary" | call, seed 4.5; revised: user, 2026-12-18 |
 | 12 | The core is isomorphic: request records in, findings with spans out, no Node APIs | user (seed D3) |
 | 13 | The catalogue (main set, hold-out, out-of-matrix set) is authored by **one Opus dispatch**, a different model from the Sonnet detector implementer. A scoped exception to the Sonnet-reviews policy, sanctioned by Markus 2026-12-12: "Opus for the catalogue" | user |
+| 14 | **A declared blind spot that is captured is reported "caught although declared".** The Task 2 spike captured Web Worker traffic although it was declared a blind spot. The rule "every declared blind spot is verified missed" is replaced by three outcomes (section 7.2). The gate never drops a captured request to keep a blind spot blind, and no entry is edited or reclassified for it | user, 2026-12-18 |
+| 15 | **Requests sent as the page unloads** (`pagehide` or `visibilitychange` during same-origin navigation) can be missed by every capture method measured (0 of 10 seen, 10 of 10 received). They are a **declared blind spot in the catalogue**, not only a README limit. The entry is authored by a blind Opus dispatch like `catalogue/DISPATCH-2.md` (plan Task 8, Step 0), never written or edited by the builder. **Settled (Markus, in chat with the executor session, 2026-12-18, "approved"):** the schema's `via` enum gets an unload value, so the entry is ordinary catalogue data; Task 7's vendors stay unchanged and the demo page's script plays the entry (sends from `pagehide` or `visibilitychange`) only when the entry's data asks for it; the request carries the entry id in a header, the sink records it on its record, and the capture-completeness exemption matches that one record by entry id, never a whole host | user, 2026-12-18 |
+| 16 | **A request body over 1 MiB fails the run with exit 3** (`captureIncomplete`). `scan` flags `truncated` but reports nothing past the cap, so without this a canary past the cap passes. The fixture calls `isTruncated` on every request, and `x-demo-dropped` from the sink must be 0 | user, 2026-12-18 |
+| 17 | **Prompt findings carry the message index and role** (seed 4.7). Task 12's inspector needs them; the `Violation` change in core is owed to plan Task 9 | user, 2026-12-18 |
 
 ## 5. Approaches considered (Leak Lab)
 
@@ -73,7 +78,7 @@ flowchart TD
     VEND[5 data-driven mock vendors on *.localhost, each records bodies]
   end
   subgraph fix[packages/fixture: Playwright]
-    WRAP[init-script wrapper + network events]
+    WRAP[pass-through route + request events]
     GATE[plants canaries, runs core, fails test]
   end
   APP --> VEND
@@ -98,7 +103,7 @@ flowchart TD
 - **"Try the detector" input contract.** The box accepts a raw HTTP request message (request line, headers, blank line, body) or a bare URL (treated as a GET). The host comes from the `Host` header or the URL; findings are evaluated against the published policy, and an unlisted host is a violation under `default: deny`. Input that parses as neither shows an error naming what was expected. AC18 compares the Node and browser findings for the same input.
 - **Hold-out logistics.** The blind author (a **different model** from the detector implementer; the implementer defaults to Sonnet, so the catalogue author is one Opus dispatch, confirmed by Markus, decision 13) writes the main set, hold-out and out-of-matrix set. The hold-out file is saved to a folder outside `C:\ClaudeProjects` whose location Markus is told; its SHA-256 is committed with the catalogue PR. At the reveal (end of D6, after code-complete), Markus gives a one-line go-ahead, the file is committed, and CI verifies its hash against the committed one and scores it; the first scoring is recorded and shown on Proof. The reveal blocks only the hold-out number on Proof, not other work, so there is no human stop with no slack.
 - **The core runs in three places:** Node (fixture and Vitest), Chromium via `page.evaluate` (differential test), and the browser (paste box). Hashes come from `@noble/hashes`; no Node `crypto`, no `Buffer`.
-- **Detector behaviour** is as in seed 4.1 to 4.4 and 4.6 to 4.8 with these reviewer changes adopted: base64 tokens searched as decoded **bytes**; hex needles case-insensitive plus base64url digests; outermost-token spans plus exact innermost spans; 1 MB body cap with a truncated flag; `+` as space only in query and form bodies; **policy and matcher separate** (the policy decides what is a violation).
+- **Detector behaviour** is as in seed 4.1 to 4.4 and 4.6 to 4.8 with these reviewer changes adopted (the 1 MB cap is 1 MiB, and a request over it fails the run with exit 3, decision 16): base64 tokens searched as decoded **bytes**; hex needles case-insensitive plus base64url digests; outermost-token spans plus exact innermost spans; 1 MB body cap with a truncated flag; `+` as space only in query and form bodies; **policy and matcher separate** (the policy decides what is a violation).
 
 ## 7. The site
 
@@ -109,7 +114,7 @@ Two screens plus docs links. No router beyond hash links; every section has a st
 Replay of the published runs (sketch in the design conversation; the component list is normative):
 1. **Header and verdict banner:** FAIL or PASS with icon and word, "Captured by Playwright in CI run #N on DATE" with a link, a toggle between the red and green run, the generated headline sentence, the recording link, and the line "browser-side only; server-side forwarding is out of reach".
 2. **Matrix table** (types by vendors). Every cell has an icon and a word (`clean`, `sha256`, `header`, `prompt`); colour is never the only signal. Cells are buttons.
-3. **Inspector** for the selected cell: the request (host, part, body type), the matched bytes highlighted, and the decoding chain as an **ordered text list** (typed value, then each transform, then the bytes). The step-through animation is a triggered cut.
+3. **Inspector** for the selected cell: the request (host, part, body type), the matched bytes highlighted, and the decoding chain as an **ordered text list** (typed value, then each transform, then the bytes); for a `prompt` finding also the message index and role (decision 17). The step-through animation is a triggered cut.
 4. **Try the detector:** a text area; Scan runs the core in the browser against the run's canaries and shows findings with the same inspector. Offline, no storage, no network. Pasting input is the only user input; a note says to paste throwaway values only.
 5. **Policy panel:** `privacy.policy.yml` read-only.
 
@@ -117,7 +122,7 @@ The 60-second elements (banner, headline sentence, toggle, recording link, "brow
 
 ### 7.2 Proof
 
-The scoreboard, **generated from the findings JSON, never typed**: in-matrix recall by category, hold-out scored once (first-scoring number kept), out-of-matrix adversarial set, controls (false positives), synthetic noise test, known misses verified missed. Then the catalogue table with its commit order shown by ancestry, links to the red and green runs with their job summaries, the capture matrix, the README limits, and the related-tools table.
+The scoreboard, **generated from the findings JSON, never typed**: in-matrix recall by category, hold-out scored once (first-scoring number kept), out-of-matrix adversarial set, controls (false positives), synthetic noise test, declared blind spots with one of three outcomes each (decision 14): **not exercised** (nothing reached the vendor sink; no claim either way), **missed as declared** (reached, no finding), **caught although declared** (reached, and a finding on the entry's host; listed by name, in neither recall nor the controls, and it does not fail the catalogue run). "Reached" means a vendor sink record on the entry's `expectedHost`; a "finding" means a policy violation on that host. Then the catalogue table with its commit order shown by ancestry, links to the red and green runs with their job summaries, the capture matrix, the README limits, and the related-tools table.
 
 ### 7.3 Security and honesty of the page
 
@@ -146,9 +151,11 @@ Rules for implementers: light and dark are designed together and checked separat
 Seed AC1 to AC12 and AC13 to AC17 stand with the reviewer amendments, except:
 - **Dropped:** AC15 (simulation equals capture; no simulation).
 - **Changed:** AC8 differential test runs the catalogue in Node and in Chromium; AC10 DOM numbers equal findings JSON; AC9 zero-egress, in both builds, includes no navigation off-origin and zero `securitypolicyviolation` events; AC14 viewport and 2-click reachability; the HAR-specific nothing-persisted test is replaced by "paste box persists nothing".
+- **Changed (2026-12-18, decision 14): AC2.** Its clause "every blind spot verified missed" becomes "every declared blind spot gets one of three outcomes (not exercised, missed as declared, caught although declared), and none of them fails the catalogue run". Recall 100% on in-scope entries, 0 false positives on controls and across the demo run, and 0 findings in the noise test are unchanged. The Proof scoreboard line and Task 10's test follow it.
+- **Checked, not changed (2026-12-18, decisions 15 and 16):** no acceptance criterion states what happens to an over-cap body or to an unload send, so none conflicts. AC5 (capture completeness) is extended in effect, not in wording: the completeness check also fails on a truncated body or a non-zero `x-demo-dropped`, exit 3. A legitimate flow with a body over 1 MiB now fails the gate; that is a README limit, and no AC pins the opposite. AC5's wording "every request a mock vendor logged was captured" is narrowed in effect by exempting only those declared blind-spot sends (server forward, WebSocket frame, fetchLater, unload send). AC1 counts "the declared blind spots" without naming them, so the new unload entry needs no AC change.
 - **Added:** AC18, the paste box returns the same findings as the Node core for the same input (the differential test over typed text).
 - AC1 and AC13 prove order by commit ancestry and hold-out hash, not dates.
-- **T2 mitigation in force:** catalogue (and its dispatch prompt and schema) merged before any `packages/core` commit; blind author on a different model from the detector implementer; hold-out file kept by Markus outside `C:\ClaudeProjects` until the reveal, then scored once; no catalogue entry edited to fit the detector, only for a bug in the entry, logged on Proof.
+- **T2 mitigation in force:** catalogue (and its dispatch prompt and schema) merged before any `packages/core` commit; blind author on a different model from the detector implementer; hold-out file kept by Markus outside `C:\ClaudeProjects` until the reveal, then scored once; no catalogue entry edited to fit the detector, only for a bug in the entry, logged on Proof. **Exception:** the unload-send entry (dispatch 3) lands after `packages/core` has merged; its blindness rests on the prompt's read list excluding `packages/`, `docs/`, `scripts/` and `tests/`, and Proof shows it as added after the detector, with its CHANGELOG row.
 - Unit, property (depth at most 3) and synthetic-noise (0 findings over at least 10,000 requests) tests in Vitest; Playwright tests for the fixture, capture completeness (body bytes compared, every body type in the matrix) and the site.
 
 ## 9. Schedule, cut ladder and freeze
@@ -161,7 +168,7 @@ Seed AC1 to AC12 and AC13 to AC17 stand with the reviewer amendments, except:
 | D2 Tue 12-15 | Capture spike and `capture-matrix.md` |
 | D3 Wed 12-16 | Core: normalisers, decoders, hash needles |
 | D4 Thu 12-17 | Core: matcher, spans and chains, property and noise tests; policy schema and evaluator |
-| D5 Fri 12-18 | Data-driven vendors, fixture and wrapper, completeness test, reporters, catalogue run and scoring workflow. **Checkpoint 1: catalogue job green on CI by end of day, else UI stops until it is** |
+| D5 Fri 12-18 | Data-driven vendors, fixture and route capture, completeness test, reporters, catalogue run and scoring workflow. **Checkpoint 1: catalogue job green on CI by end of day, else UI stops until it is** |
 | D6 Mon 12-21 | Real red and green PR runs, evidence pull; hold-out reveal and single scoring; Leak Lab shell |
 | D7 Tue 12-22 | Matrix, inspector, Proof, paste box, site tests. **Checkpoint 2: code complete by end of day or take the next trigger** |
 | D8 Wed 12-23 | README with limits and related-tools table, review fixes, code complete |
@@ -172,9 +179,9 @@ Seed AC1 to AC12 and AC13 to AC17 stand with the reviewer amendments, except:
 ## 10. Risks
 
 - **Schedule** (above). Mitigation: ladder and two checkpoints; review rounds budgeted inside the estimate; Standard-tier review depth, Sonnet reviews.
-- **Capture gap**: Chromium and WebKit lose `Blob`/`File` bodies. Mitigation: spike on D2, wrapper plus vendor sink, completeness test fails with exit code 3.
+- **Capture gap**: Chromium and WebKit lose `Blob`/`File` bodies from plain request events. Mitigation: the D2 spike found that a pass-through route keeps them; route capture plus the vendor sink, and the completeness test fails with exit code 3. What it still does not see (unload sends, `SharedWorker`, a disk-picked file inside `FormData`) is declared or a README limit; and a send that never reaches the sink is invisible to the completeness check.
 - **Hold-out cannot run without vendor code** (section 6): dropped with disclosure if so.
-- **Draft Playwright PR #41888 lands mid-build**: wrapper behind one interface; no rebuild inside the window.
+- **Playwright PR #41888 (async body getters)**: closed without merging on 2026-08-10, so it is no longer a risk; capture stays behind one interface, and nothing is rebuilt inside the window.
 - **Packaging, not invention**: README leads with the capture matrix, the gate and the measured catalogue; names prior art.
 - **Fake-vendor realism**: at least 4 catalogue entries copy a cited vendor payload shape.
 
