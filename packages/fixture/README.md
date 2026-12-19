@@ -1,0 +1,32 @@
+# @canary-leak-gate/fixture
+
+Playwright fixture: plants canaries, captures request bodies, checks capture is complete, then
+scans and evaluates the policy. Design: `docs/spikes/capture-matrix.md` ("Task 8 decision").
+
+- `plant()` gives fresh fake values of the five types.
+- Capture is a pass-through `context.route('**/*', route.fallback())` plus `context.on('request')`
+  reads. No init-script wrapper. A request to a host that is not loopback is aborted and fails the
+  run (exit 3).
+- `openCapture` / `runFlow` wait `SETTLE_MS` (500 ms) before closing the context, then read the
+  sink with `/__received?all=1` and `x-demo-dropped` before resetting it.
+- `judge` throws `CaptureIncompleteError` (exit 3) when a sink record was not captured, the sink
+  dropped a request, or any captured body is over 1 MiB. `exitCodeOfError` maps a `PolicyError`
+  to 2 and anything else to 3.
+
+## How the four uncaptured sends are exempted
+
+Request capture cannot hold four declared sends. `removeDeclaredSend` removes **one** sink record
+for the entry being played, never every record on a host, so a second record still fails:
+
+| `via`           | Sink record removed                            | Identified by                                                                                  |
+| --------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `serverForward` | the first party's onward call                  | entry's `expectedHost`, the relayed method, the vendor's base path                             |
+| `webSocket`     | the frame                                      | `expectedHost`, method `WEBSOCKET`, the planned path                                           |
+| `fetchLater`    | the queued request                             | `expectedHost`, the planned method and path                                                    |
+| `unload`        | the send from `pagehide` or `visibilitychange` | `expectedHost`, method, path **and** the `x-demo-entry-id` header the sink stores as `entryId` |
+
+Only the unload request carries a browser header. The other three have none to carry, so they are
+matched on the entry the caller is playing (known to `runFlow`) plus host, method and path. Gap:
+an ordinary uncaptured send with the same host, method and path as one of those three is
+indistinguishable from it, and a single such stray in place of the declared send is not caught.
+Two records still fail.

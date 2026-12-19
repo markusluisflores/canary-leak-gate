@@ -1,0 +1,14 @@
+{
+  "name": "@canary-leak-gate/fixture",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@canary-leak-gate/core": "*",
+    "@canary-leak-gate/demo": "*"
+  }
+}
