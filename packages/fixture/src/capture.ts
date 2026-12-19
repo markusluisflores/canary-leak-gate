@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { BrowserContext, Request } from '@playwright/test';
+import type { BrowserContext, Page, Request } from '@playwright/test';
 import type { RequestRecord } from '@canary-leak-gate/core';
 
 /**
@@ -66,6 +66,14 @@ export class RouteBodyCapture implements BodyCapture {
         return route.fallback();
       });
     }
+    // `context.route` does not see WebSockets: record one to a host that is not loopback, and
+    // let the run fail. Frame contents are not captured (a declared blind spot).
+    const watch = (page: Page) =>
+      page.on('websocket', (ws) => {
+        if (!isLoopbackHost(new URL(ws.url()).hostname)) this.blocked.push(ws.url());
+      });
+    context.pages().forEach(watch);
+    context.on('page', watch);
     context.on('request', (request) => {
       this.pending.push(this.read(request, `r${++this.n}`));
     });

@@ -206,6 +206,11 @@ export async function runFlow(
     await page.getByRole('button', { name: 'Check my eligibility' }).click();
     await page.waitForSelector('body[data-state=done]');
     const results = await page.evaluate(() => window.__demoResults ?? []);
+    const failed = results.filter((r) => r.status === 'error');
+    if (failed.length > 0)
+      throw new CaptureIncompleteError(
+        `the page could not play: ${failed.map((r) => `${r.id} (${r.detail ?? 'error'})`).join(', ')}`,
+      );
     const done = await cap.finish();
     const judged = judge({ ...done, canaries, policy, ...(entryId ? { entryId } : {}) });
     return { ...judged, received: done.received, results };

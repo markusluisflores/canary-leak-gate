@@ -156,7 +156,7 @@ test('no request leaves loopback hosts: an external request is blocked and fails
 test('a captured request to a host that is not loopback fails the run even if the route missed it', async ({
   canary,
 }) => {
-  const { page, finish } = await opened(canary);
+  const { finish } = await opened(canary);
   const done = await finish();
   const stray = {
     ...done.captured[0]!,
@@ -171,7 +171,20 @@ test('a captured request to a host that is not loopback fails the run even if th
       policy: loadDefaultPolicy(),
     }),
   ).toThrow(/tracker\.example\.com/);
-  void page;
+});
+
+test('a WebSocket to a host that is not loopback is recorded and fails the run', async ({
+  canary,
+}) => {
+  const { page, finish } = await opened(canary);
+  await page.evaluate(() => {
+    new WebSocket('wss://tracker.example.invalid/socket').onerror = () => undefined;
+  });
+  const done = await finish();
+  expect(done.external).toEqual(['wss://tracker.example.invalid/socket']);
+  expect(() => judge({ ...done, canaries: canary.plant(), policy: loadDefaultPolicy() })).toThrow(
+    /tracker\.example\.invalid/,
+  );
 });
 
 test('the green flow stays on loopback hosts and has no violation', async ({ canary }) => {
@@ -252,7 +265,7 @@ test("an ordinary uncaptured send on an exempt entry's host still fails complete
 });
 
 for (const via of ['serverForward', 'webSocket', 'fetchLater'] as const) {
-  test(`the declared ${via} send is exempt from completeness and the run passes`, async ({
+  test(`the declared ${via} send plays and the run passes (live; the matcher is unit-tested)`, async ({
     canary,
   }) => {
     const { loadCatalogue } = await import('@canary-leak-gate/demo');
