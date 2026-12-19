@@ -127,6 +127,16 @@ describe('vendor sinks', () => {
     expect(other.headers['access-control-allow-origin']).toBe('*');
   });
 
+  it('records the entry-id header on the sink record, and only when it is sent', async () => {
+    await call('errors.bugtrail.localhost', 'POST', '/e', 'x', {
+      'x-demo-entry-id': 'blind-unload-beacon-email',
+    });
+    await call('errors.bugtrail.localhost', 'POST', '/e', 'y');
+    const [withId, without] = await received('errors.bugtrail.localhost');
+    expect(withId!.entryId).toBe('blind-unload-beacon-email');
+    expect(without).not.toHaveProperty('entryId');
+  });
+
   it('does not record a page load of the fake lender', async () => {
     await call('app.prequal.localhost', 'GET', '/');
     expect(await received('app.prequal.localhost', '?all=1')).toHaveLength(0);

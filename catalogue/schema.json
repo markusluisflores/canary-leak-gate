@@ -816,7 +816,8 @@
           "serviceWorker",
           "webWorker",
           "fetchLater",
-          "serverForward"
+          "serverForward",
+          "unload"
         ],
         "description": "Blind spots only: the traffic leaves by this channel instead of transport."
       },
