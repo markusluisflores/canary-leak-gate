@@ -244,3 +244,25 @@
   expectedHost: analytics.metricly.localhost
   source: invented
   note: Page data in a third-party cookie, which no vendor here can receive.
+
+- id: blind-unload-beacon-email
+  kind: blind_spot
+  category: blind-spot
+  vendor: errorreporter
+  dataType: email
+  transport: sendBeacon
+  bodyType: blob
+  part: body
+  partKey: ""
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: json
+      args:
+        path: breadcrumbs.data.value
+        extra: { type: session_end }
+  via: unload
+  expected: miss
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: The error reporter flushes its breadcrumb queue, including the typed email, with a JSON Blob beacon from a pagehide handler as the page navigates away.
