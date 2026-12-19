@@ -29,4 +29,6 @@ Only the unload request carries a browser header. The other three have none to c
 matched on the entry the caller is playing (known to `runFlow`) plus host, method and path. Gap:
 an ordinary uncaptured send with the same host, method and path as one of those three is
 indistinguishable from it, and a single such stray in place of the declared send is not caught.
-Two records still fail.
+Two records still fail. Because a routed `fetchLater` never reaches the sink, its exemption stays
+idle, and any other uncaptured send to the same host, method and path (a `SharedWorker`'s, say)
+would be forgiven in its place.

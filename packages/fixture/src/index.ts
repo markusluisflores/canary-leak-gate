@@ -21,7 +21,7 @@ import {
   type DemoServer,
   type Received,
 } from '@canary-leak-gate/demo';
-import { RouteBodyCapture } from './capture';
+import { RouteBodyCapture, isLoopbackHost } from './capture';
 import { plant } from './canaries';
 import { assertCaptureComplete, CaptureIncompleteError, removeDeclaredSend } from './completeness';
 
@@ -91,7 +91,12 @@ export type Finished = {
   external: string[];
 };
 
-export type OpenCapture = { page: Page; finish(): Promise<Finished> };
+export type OpenCapture = {
+  page: Page;
+  finish(): Promise<Finished>;
+  /** Closes the context without reading anything; safe after `finish`. */
+  close(): Promise<void>;
+};
 
 /**
  * A fresh context (`serviceWorkers: 'block'`) with capture on and one page. `finish` waits
@@ -110,6 +115,7 @@ export async function openCapture(
   const page = await context.newPage();
   return {
     page,
+    close: () => context.close().catch(() => undefined),
     async finish() {
       await page.waitForTimeout(SETTLE_MS);
       const captured = await capture.stop();
@@ -149,9 +155,15 @@ export function judge(input: {
   entryId?: string;
 }): Judged {
   const { captured, canaries, policy } = input;
-  if ((input.external ?? []).length > 0)
+  // The route's own record of blocked requests, plus any captured host that is not loopback (a
+  // test's own `page.route` that continues a request, or a WebSocket, can bypass the route).
+  const external = [
+    ...(input.external ?? []),
+    ...captured.filter((r) => !isLoopbackHost(r.host)).map((r) => r.url),
+  ];
+  if (external.length > 0)
     throw new CaptureIncompleteError(
-      `capture incomplete: request(s) to a host that is not loopback were blocked: ${(input.external ?? []).join(', ')}`,
+      `capture incomplete: request(s) to a host that is not loopback: ${[...new Set(external)].join(', ')}`,
     );
   let received = input.received;
   if (input.entryId) {
@@ -186,15 +198,20 @@ export async function runFlow(
   canaries: Canary[] = plant(),
   policy: Policy = loadDefaultPolicy(),
 ): Promise<RunResult> {
-  const { page, finish } = await openCapture(browser, demo);
-  await page.goto(`http://${APP_HOST}:${demo.port}/${entryId ? `?entry=${entryId}` : ''}`);
-  for (const c of canaries) await page.locator(`input[name=${FIELDS[c.type]}]`).fill(c.value);
-  await page.getByRole('button', { name: 'Check my eligibility' }).click();
-  await page.waitForSelector('body[data-state=done]');
-  const results = await page.evaluate(() => window.__demoResults ?? []);
-  const done = await finish();
-  const judged = judge({ ...done, canaries, policy, ...(entryId ? { entryId } : {}) });
-  return { ...judged, received: done.received, results };
+  const cap = await openCapture(browser, demo);
+  const { page } = cap;
+  try {
+    await page.goto(`http://${APP_HOST}:${demo.port}/${entryId ? `?entry=${entryId}` : ''}`);
+    for (const c of canaries) await page.locator(`input[name=${FIELDS[c.type]}]`).fill(c.value);
+    await page.getByRole('button', { name: 'Check my eligibility' }).click();
+    await page.waitForSelector('body[data-state=done]');
+    const results = await page.evaluate(() => window.__demoResults ?? []);
+    const done = await cap.finish();
+    const judged = judge({ ...done, canaries, policy, ...(entryId ? { entryId } : {}) });
+    return { ...judged, received: done.received, results };
+  } finally {
+    await cap.close(); // a throw before `finish` must not leave the context open
+  }
 }
 
 export type CanaryFixture = {

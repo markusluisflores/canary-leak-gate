@@ -134,7 +134,7 @@ test('completeness fails when the route is not installed', async ({ canary }) =>
   }, url);
   const done = await finish();
   expect(() => judge({ ...done, canaries: canary.plant(), policy: loadDefaultPolicy() })).toThrow(
-    CaptureIncompleteError,
+    /pixel\.adco\.localhost.*but was not captured/,
   );
 });
 
@@ -151,6 +151,27 @@ test('no request leaves loopback hosts: an external request is blocked and fails
     /not loopback/,
   );
   expect(isLoopbackHost('evil.localhost.example.com')).toBe(false);
+});
+
+test('a captured request to a host that is not loopback fails the run even if the route missed it', async ({
+  canary,
+}) => {
+  const { page, finish } = await opened(canary);
+  const done = await finish();
+  const stray = {
+    ...done.captured[0]!,
+    host: 'tracker.example.com',
+    url: 'https://tracker.example.com/x',
+  };
+  expect(() =>
+    judge({
+      ...done,
+      captured: [...done.captured, stray],
+      canaries: canary.plant(),
+      policy: loadDefaultPolicy(),
+    }),
+  ).toThrow(/tracker\.example\.com/);
+  void page;
 });
 
 test('the green flow stays on loopback hosts and has no violation', async ({ canary }) => {
@@ -187,6 +208,7 @@ test('a body of 1 MiB plus 10 bytes with the canary in the last 10 bytes exits 3
     err = e;
   }
   expect(err).toBeInstanceOf(CaptureIncompleteError);
+  expect((err as Error).message).toMatch(/over 1 MiB/);
   expect(exitCodeOfError(err)).toBe(3);
 });
 
@@ -243,7 +265,9 @@ for (const via of ['serverForward', 'webSocket', 'fetchLater'] as const) {
       // nothing, so Task 10 reads it as not exercised. The exemption itself is covered by the
       // unit test with a synthetic record; a live fetchLater record is exempt if it ever arrives.
       test.info().annotations.push({ type: 'fetchLater routed', description: `${onHost.length}` });
-      expect(onHost.length).toBeLessThanOrEqual(1);
+      // Pinned at the measured 0: if a fetchLater record ever reaches the sink, the run must still
+      // pass (it is exempt) and this line is the cue to move the assertion to 1.
+      expect(onHost).toHaveLength(0);
     } else {
       expect(onHost).toHaveLength(1);
     }
