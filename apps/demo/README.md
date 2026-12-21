@@ -14,6 +14,9 @@ npm run start -w @canary-leak-gate/demo   # http://app.prequal.localhost:4310/ (
 - Each vendor host records every request it receives. `GET /__received` (loopback only, no CORS)
   returns that host's records; `?all=1` returns every host's. `POST /__reset` with the header
   `x-demo-control: 1` clears them. Page loads of the lender host are not recorded.
+- A request that carries the header `x-demo-entry-id` has its value stored as `entryId` on its
+  record (`ENTRY_ID_HEADER` in `src/sink.ts`). Only an unload send is meant to carry it (the
+  fixture's completeness check exempts that one record by id); no other request sets it.
 - The server binds `127.0.0.1` and `::1` on one port (Chromium used `::1`, Firefox `127.0.0.1`).
   Node does not resolve `*.localhost` here: connect to loopback and set the `Host` header.
 

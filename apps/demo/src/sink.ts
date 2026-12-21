@@ -11,7 +11,15 @@ export type Received = {
   /** Plan addition, so a test can compare bytes and not only a hash. */
   bodyBase64: string;
   headers: Record<string, string>;
+  /** The `x-demo-entry-id` header, when the request carried one. */
+  entryId?: string;
 };
+
+/**
+ * A page script puts the catalogue entry's id in this header on a send that request capture
+ * cannot see (an unload send), so the completeness check can exempt that one record by id.
+ */
+export const ENTRY_ID_HEADER = 'x-demo-entry-id';
 
 const MAX_RECORDS = 5000;
 
@@ -32,6 +40,7 @@ export class Sink {
       this.dropped++;
       return;
     }
+    const entryId = r.headers[ENTRY_ID_HEADER];
     this.records.push({
       host: r.host,
       method: r.method,
@@ -40,6 +49,7 @@ export class Sink {
       bodyLength: r.body.length,
       bodyBase64: Buffer.from(r.body).toString('base64'),
       headers: r.headers,
+      ...(entryId !== undefined ? { entryId } : {}),
     });
   }
 
