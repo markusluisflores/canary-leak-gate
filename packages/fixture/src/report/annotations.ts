@@ -3,6 +3,10 @@ import type { FindingsJson } from '@canary-leak-gate/core';
 /** GitHub keeps 10 error annotations per step and drops the rest without saying so. */
 const MAX_ERRORS = 10;
 
+/** As in the job summary: a longer name would flood the log and push the count off the line. */
+const MAX_WHERE = 200;
+const cut = (text: string) => (text.length > MAX_WHERE ? `${text.slice(0, MAX_WHERE)}…` : text);
+
 // The escapes of GitHub's workflow commands: a page controls parts of both strings.
 const data = (text: string) =>
   text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
@@ -16,7 +20,7 @@ export function toAnnotations({ findings, requests }: FindingsJson): string[] {
     const title = `${hosts.get(f.request_id) ?? ''} ${f.canary_type} ${f.transform}`;
     const leak = leaks.get(title);
     if (leak) leak.times++;
-    else leaks.set(title, { where: `${f.part} ${f.part_key}`.trim(), times: 1 });
+    else leaks.set(title, { where: cut(`${f.part} ${f.part_key}`.trim()), times: 1 });
   }
   const lines = [...leaks]
     .slice(0, MAX_ERRORS)

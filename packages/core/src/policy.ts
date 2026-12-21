@@ -142,8 +142,11 @@ function ruleFor({ hosts }: Policy, host: string): HostRule | undefined {
 /** Which message of a chat request a prompt string belongs to; empty for `prompt` and `input`. */
 type Prompt = Pick<Violation, 'messageIndex' | 'role'>;
 
-/** A JSON string literal, with the colon after it if it is a key. */
-const LITERAL = /("[^"\\]*(?:\\.[^"\\]*)*")(\s*:)?/g;
+/**
+ * A JSON string literal, with the colon after it if it is a key. The closing quote is optional, so
+ * that a match never fails and is never retried from the next quote; it is run on valid JSON only.
+ */
+const LITERAL = /("[^"\\]*(?:\\.[^"\\]*)*"?)(\s*:)?/g;
 
 /**
  * The strings a chat request puts to a model: what is under `messages[].content`, `prompt` and

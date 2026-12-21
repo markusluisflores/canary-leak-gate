@@ -153,6 +153,17 @@ describe('findings schema', () => {
     expect(validateFindings(broken)).not.toEqual([]);
   });
 
+  it('rejects an outcome on an entry that is not a blind spot', () => {
+    const result = { entry_id: 'e', expected: 'finding', actual: 'finding', reached: true };
+    const row = { ...result, kind: 'leak', result: 'pass' };
+    const outcome = 'missedAsDeclared';
+
+    expect(validateFindings({ ...json(), catalogue_results: [row] })).toEqual([]);
+    expect(validateFindings({ ...json(), catalogue_results: [{ ...row, outcome }] })).not.toEqual(
+      [],
+    );
+  });
+
   it('rejects an unknown key', () => {
     expect(validateFindings({ ...json(), extra: 1 })).not.toEqual([]);
   });
@@ -347,6 +358,17 @@ describe('toAnnotations', () => {
 
     expect(line).not.toContain('\n');
     expect(line).toContain('a%0A::error%25');
+  });
+
+  it('cuts a very long name and keeps the occurrence count', () => {
+    const long = request('r1', 'pixel.adco.localhost', {
+      url: `http://pixel.adco.localhost/c?${'k'.repeat(1_000_000)}=${lower}`,
+    });
+    const [line] = toAnnotations(toFindingsJson(run([long])));
+
+    expect(line!.length).toBeLessThan(500);
+    expect(line).toContain('k'.repeat(100));
+    expect(line).toMatch(/1 occurrence$/);
   });
 
   it('writes nothing for a clean run', () => {

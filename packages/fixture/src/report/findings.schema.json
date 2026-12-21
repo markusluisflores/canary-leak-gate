@@ -288,6 +288,18 @@
           "result": {
             "enum": ["pass", "fail"]
           }
+        },
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "blind_spot"
+            }
+          }
+        },
+        "else": {
+          "not": {
+            "required": ["outcome"]
+          }
         }
       }
     }
