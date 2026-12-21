@@ -400,6 +400,14 @@ describe('prompt message index and role', () => {
     ]);
   });
 
+  it('reads keys that stand apart from their colon', () => {
+    const body = `{ "messages" :\n[ { "role"\t: "user" , "content" : "${lower}" } ] }`;
+
+    expect(judged(body).map((v) => [v.location, v.messageIndex, v.role])).toEqual([
+      ['prompt', 0, 'user'],
+    ]);
+  });
+
   it('keeps the index through escaped quotes and keys that look like literals', () => {
     const body = `{"messages":[{"a \\" b":"x\\":","role":"user","content":"\\"q\\" ${lower}"}]}`;
 

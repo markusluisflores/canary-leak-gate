@@ -143,10 +143,29 @@ function ruleFor({ hosts }: Policy, host: string): HostRule | undefined {
 type Prompt = Pick<Violation, 'messageIndex' | 'role'>;
 
 /**
- * A JSON string literal, with the colon after it if it is a key. The closing quote is optional, so
- * that a match never fails and is never retried from the next quote; it is run on valid JSON only.
+ * Every string value of valid JSON replaced by its number, and where each one was. Read by hand: a
+ * regular expression for a string literal is one that code scanning holds to be open to backtracking.
  */
-const LITERAL = /("[^"\\]*(?:\\.[^"\\]*)*"?)(\s*:)?/g;
+function numberStrings(text: string) {
+  const literals: { from: number; source: string }[] = [];
+  let numbered = '';
+  let copied = 0;
+  for (let open = text.indexOf('"'); open >= 0;) {
+    let close = open + 1;
+    while (close < text.length && text[close] !== '"') close += text[close] === '\\' ? 2 : 1;
+    let after = close + 1;
+    while (' \t\r\n'.includes(text[after] ?? 'end')) after++;
+    // A key is followed by a colon, and stays as it is.
+    if (text[after] !== ':') {
+      const source = text.slice(open, close + 1);
+      const at = literals.push({ from: open + 1, source }) - 1;
+      numbered += `${text.slice(copied, open)}"${at}"`;
+      copied = close + 1;
+    }
+    open = text.indexOf('"', close + 1);
+  }
+  return { numbered: numbered + text.slice(copied), literals };
+}
 
 /**
  * The strings a chat request puts to a model: what is under `messages[].content`, `prompt` and
@@ -162,10 +181,7 @@ function promptStrings(req: RequestRecord): Map<number, Prompt> {
     return found;
   }
   // A parsed value has no position, so every string value is first replaced by its number.
-  const literals: { from: number; source: string }[] = [];
-  const numbered = text.replace(LITERAL, (match, source: string, colon, at: number) =>
-    colon ? match : `"${literals.push({ from: at + 1, source }) - 1}"`,
-  );
+  const { numbered, literals } = numberStrings(text);
   const body = JSON.parse(numbered) as unknown;
   if (!isRecord(body)) return found;
   const messages = Array.isArray(body.messages) ? body.messages : [];
