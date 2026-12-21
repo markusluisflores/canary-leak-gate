@@ -322,6 +322,101 @@ describe('prompt location', () => {
   });
 });
 
+describe('prompt message index and role', () => {
+  const judged = (body: string, hostname = 'chat.helpbot.localhost') =>
+    judge(committed, request(hostname, { bodyText: body }));
+  const where = (body: unknown) =>
+    judged(JSON.stringify(body)).map(({ location, messageIndex, role }) => ({
+      location,
+      messageIndex,
+      role,
+    }));
+
+  it('names the message of a prompt violation and its role', () => {
+    const body = {
+      messages: [
+        { role: 'system', content: 'be brief' },
+        { role: 'user', content: [{ type: 'text', text: lower }] },
+      ],
+    };
+
+    expect(where(body)).toEqual([{ location: 'prompt', messageIndex: 1, role: 'user' }]);
+  });
+
+  it('tells two messages with the same content apart', () => {
+    const body = {
+      messages: [
+        { role: 'user', content: lower },
+        { content: lower, role: 'assistant' },
+      ],
+    };
+
+    expect(where(body).map((v) => [v.messageIndex, v.role])).toEqual([
+      [0, 'user'],
+      [1, 'assistant'],
+    ]);
+  });
+
+  it('gives no role to a message without a text role', () => {
+    const [violation] = judged(JSON.stringify({ messages: [{ role: 7, content: lower }] }));
+
+    expect(violation).toMatchObject({ location: 'prompt', messageIndex: 0 });
+    expect(violation).not.toHaveProperty('role');
+  });
+
+  it.each([
+    ['a prompt field', { prompt: lower }],
+    ['an input field', { input: lower }],
+  ])('has neither for %s, which is no message', (_, body) => {
+    const [violation] = judged(JSON.stringify(body));
+
+    expect(violation?.location).toBe('prompt');
+    expect(violation).not.toHaveProperty('messageIndex');
+    expect(violation).not.toHaveProperty('role');
+  });
+
+  it('carries neither on a violation that is not in a prompt', () => {
+    const body = { messages: [{ role: 'user', content: 'hi' }], user: { email: lower } };
+    const elsewhere = judged(JSON.stringify(body));
+    const otherHost = judged(
+      JSON.stringify({ messages: [{ role: 'user', content: lower }] }),
+      'pixel.adco.localhost',
+    );
+
+    for (const violation of [...elsewhere, ...otherHost]) {
+      expect(violation.location).toBe('plain');
+      expect(violation).not.toHaveProperty('messageIndex');
+      expect(violation).not.toHaveProperty('role');
+    }
+    expect(elsewhere.length + otherHost.length).toBe(2);
+  });
+
+  it('is plain for a copy of a prompt string elsewhere in the body', () => {
+    const body = { user: lower, messages: [{ role: 'user', content: lower }] };
+
+    expect(where(body).map((v) => [v.location, v.messageIndex])).toEqual([
+      ['plain', undefined],
+      ['prompt', 0],
+    ]);
+  });
+
+  it('reads keys that stand apart from their colon', () => {
+    const body = `{ "messages" :\n[ { "role"\t: "user" , "content" : "${lower}" } ] }`;
+
+    expect(judged(body).map((v) => [v.location, v.messageIndex, v.role])).toEqual([
+      ['prompt', 0, 'user'],
+    ]);
+  });
+
+  it('keeps the index through escaped quotes and keys that look like literals', () => {
+    const body = `{"messages":[{"a \\" b":"x\\":","role":"user","content":"\\"q\\" ${lower}"}]}`;
+
+    expect(judged(body).map((v) => [v.location, v.messageIndex, v.role])).toEqual([
+      ['prompt', 0, 'user'],
+    ]);
+  });
+});
+
 describe('exitCode', () => {
   const run = (violations: number, policyInvalid = false, captureIncomplete = false) =>
     exitCode({ violations, policyInvalid, captureIncomplete });

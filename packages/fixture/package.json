@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@canary-leak-gate/core": "*",
-    "@canary-leak-gate/demo": "*"
+    "@canary-leak-gate/demo": "*",
+    "ajv": "^8.20.0"
   }
 }

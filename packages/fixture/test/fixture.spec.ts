@@ -9,6 +9,10 @@ import {
   judge,
   loadDefaultPolicy,
   test,
+  toAnnotations,
+  toFindingsJson,
+  toJobSummary,
+  validateFindings,
 } from '../src';
 
 const sha = (b: Uint8Array | Buffer | string) => createHash('sha256').update(b).digest('hex');
@@ -198,6 +202,27 @@ test('a leak entry is found and is a violation', async ({ canary }) => {
   const run = await canary.runFlow('leak-adpixel-google-hashed-email');
   expect(run.violations.length).toBeGreaterThan(0);
   expect(run.violations[0]!.canaryType).toBe('email');
+});
+
+test('a captured leak run is reported as valid findings JSON, summary and annotations', async ({
+  canary,
+}) => {
+  const canaries = canary.plant();
+  const run = await canary.runFlow('leak-adpixel-google-hashed-email', canaries);
+  const json = toFindingsJson({
+    runId: 'spec',
+    gitSha: 'spec',
+    ciRunUrl: 'spec',
+    startedAt: new Date().toISOString(),
+    browser: 'chromium',
+    policy: loadDefaultPolicy(),
+    canaries,
+    requests: run.requests,
+    violations: run.violations,
+  });
+  expect(validateFindings(json)).toEqual([]);
+  expect(toJobSummary(json)).toContain('| pixel.adco.localhost | email |');
+  expect(toAnnotations(json)[0]).toContain('::error title=pixel.adco.localhost email ');
 });
 
 test('a body of 1 MiB plus 10 bytes with the canary in the last 10 bytes exits 3, not 0', async ({

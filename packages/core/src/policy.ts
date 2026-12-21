@@ -29,6 +29,10 @@ export type Violation = Omit<Finding, 'location'> & {
   /** The pattern of the host entry that matched, or null if the host is unlisted. */
   rule: string | null;
   location: 'plain' | 'prompt';
+  /** The place in `messages` of the message holding the value; only on a `prompt` violation. */
+  messageIndex?: number;
+  /** That message's `role`, if it is text; only on a `prompt` violation. */
+  role?: string;
 };
 
 /** A policy file that cannot be used. The message starts with the key at fault. */
@@ -135,50 +139,89 @@ function ruleFor({ hosts }: Policy, host: string): HostRule | undefined {
   );
 }
 
+/** Which message of a chat request a prompt string belongs to; empty for `prompt` and `input`. */
+type Prompt = Pick<Violation, 'messageIndex' | 'role'>;
+
+/**
+ * Every string value of valid JSON replaced by its number, and where each one was. Read by hand: a
+ * regular expression for a string literal is one that code scanning holds to be open to backtracking.
+ */
+function numberStrings(text: string) {
+  const literals: { from: number; source: string }[] = [];
+  let numbered = '';
+  let copied = 0;
+  for (let open = text.indexOf('"'); open >= 0;) {
+    let close = open + 1;
+    while (close < text.length && text[close] !== '"') close += text[close] === '\\' ? 2 : 1;
+    let after = close + 1;
+    while (' \t\r\n'.includes(text[after] ?? 'end')) after++;
+    // A key is followed by a colon, and stays as it is.
+    if (text[after] !== ':') {
+      const source = text.slice(open, close + 1);
+      const at = literals.push({ from: open + 1, source }) - 1;
+      numbered += `${text.slice(copied, open)}"${at}"`;
+      copied = close + 1;
+    }
+    open = text.indexOf('"', close + 1);
+  }
+  return { numbered: numbered + text.slice(copied), literals };
+}
+
 /**
  * The strings a chat request puts to a model: what is under `messages[].content`, `prompt` and
- * `input` of a JSON body (seed 4.7). Empty for any other body.
+ * `input` of a JSON body (seed 4.7), each by the offset of its text in the body, which is where the
+ * finding's JSON step starts. Empty for any other body.
  */
-function promptStrings(req: RequestRecord): Set<string> {
-  const strings = new Set<string>();
-  let body: unknown;
+function promptStrings(req: RequestRecord): Map<number, Prompt> {
+  const found = new Map<number, Prompt>();
+  const text = partText(req, 'body', '');
   try {
-    body = JSON.parse(partText(req, 'body', ''));
+    JSON.parse(text);
   } catch {
-    return strings;
+    return found;
   }
-  if (!isRecord(body)) return strings;
+  // A parsed value has no position, so every string value is first replaced by its number.
+  const { numbered, literals } = numberStrings(text);
+  const body = JSON.parse(numbered) as unknown;
+  if (!isRecord(body)) return found;
   const messages = Array.isArray(body.messages) ? body.messages : [];
   // A stack, not recursion: how deep a body nests is up to whoever sent it.
-  const pending: unknown[] = [
-    body.prompt,
-    body.input,
-    ...messages.map((message) => (isRecord(message) ? message.content : undefined)),
+  const pending: [unknown, Prompt][] = [
+    [body.prompt, {}],
+    [body.input, {}],
   ];
+  messages.forEach((message, messageIndex) => {
+    if (!isRecord(message)) return;
+    const { content, role } = message;
+    const name =
+      typeof role === 'string' ? (JSON.parse(literals[Number(role)]!.source) as string) : undefined;
+    pending.push([content, { messageIndex, ...(name !== undefined && { role: name }) }]);
+  });
   while (pending.length > 0) {
-    const value = pending.pop();
-    if (typeof value === 'string') strings.add(value);
+    const [value, prompt] = pending.pop()!;
+    if (typeof value === 'string') found.set(literals[Number(value)]!.from, prompt);
     else if (typeof value === 'object' && value !== null) {
-      for (const child of Object.values(value)) pending.push(child);
+      for (const child of Object.values(value)) pending.push([child, prompt]);
     }
   }
-  return strings;
+  return found;
 }
 
 /**
  * The findings of one request that the policy does not allow. For a host tagged `ai`, a finding in
- * a JSON string that the chat request puts to the model is located `prompt`. The label goes by the
- * string's text, so a copy of a whole prompt string elsewhere in the body is labelled too.
+ * a JSON string that the chat request puts to the model is located `prompt`, with the message that
+ * holds it. The label goes by the string's position, so a copy of it elsewhere stays `plain`.
  */
 export function evaluate(policy: Policy, req: RequestRecord, findings: Finding[]): Violation[] {
   const rule = ruleFor(policy, req.host);
   const denied = findings.filter((finding) => !rule?.allow.includes(finding.canaryType));
   const prompts =
-    rule?.category === 'ai' && denied.length > 0 ? promptStrings(req) : new Set<string>();
+    rule?.category === 'ai' && denied.length > 0 ? promptStrings(req) : new Map<number, Prompt>();
   return denied.map((finding) => {
     // Only a JSON body has prompts, and there the first layer is always the string literal.
-    const literal = finding.part === 'body' ? finding.chain[0]?.to : undefined;
-    const inPrompt = literal !== undefined && prompts.has(literal);
-    return { ...finding, rule: rule?.host ?? null, location: inPrompt ? 'prompt' : 'plain' };
+    const step = finding.part === 'body' ? finding.chain[0] : undefined;
+    const prompt = step?.layer === 'json' ? prompts.get(step.from[0]) : undefined;
+    const location: Violation['location'] = prompt ? 'prompt' : 'plain';
+    return { ...finding, rule: rule?.host ?? null, location, ...prompt };
   });
 }

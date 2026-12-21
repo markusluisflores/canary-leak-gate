@@ -1,0 +1,310 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Canary Leak Gate findings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "git_sha",
+    "detector_version",
+    "policy_hash",
+    "browser",
+    "started_at",
+    "ci_run_url",
+    "canaries",
+    "requests",
+    "strings",
+    "findings",
+    "policy_rules"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "git_sha": {
+      "type": "string"
+    },
+    "detector_version": {
+      "type": "string"
+    },
+    "policy_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "browser": {
+      "type": "string"
+    },
+    "started_at": {
+      "type": "string"
+    },
+    "ci_run_url": {
+      "type": "string"
+    },
+    "canaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "value", "normalised_forms"],
+        "properties": {
+          "type": {
+            "enum": ["email", "phone", "sin", "postal", "name"]
+          },
+          "value": {
+            "type": "string"
+          },
+          "normalised_forms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["form", "text"],
+              "properties": {
+                "form": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "host", "method", "url", "headers", "initiator", "truncated"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "initiator": {
+            "enum": ["fetch", "beacon", "xhr", "image", "other"]
+          },
+          "body_text": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "entry_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "strings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "part",
+          "part_key",
+          "canary_type",
+          "transform",
+          "decode_chain",
+          "raw_start",
+          "raw_end",
+          "decoded_start",
+          "decoded_end",
+          "location",
+          "truncated",
+          "rule"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "part": {
+            "enum": ["path", "query", "header", "cookie", "body"]
+          },
+          "part_key": {
+            "type": "string"
+          },
+          "canary_type": {
+            "enum": ["email", "phone", "sin", "postal", "name"]
+          },
+          "transform": {
+            "type": "string"
+          },
+          "decode_chain": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["layer", "from", "to"],
+              "properties": {
+                "layer": {
+                  "enum": ["url", "base64", "base64url", "hex", "json", "form"]
+                },
+                "from": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "to": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "raw_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "raw_end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "decoded_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "decoded_end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "location": {
+            "enum": ["plain", "prompt"]
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "rule": {
+            "type": ["string", "null"]
+          },
+          "message_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "if": {
+          "properties": {
+            "location": {
+              "const": "plain"
+            }
+          }
+        },
+        "then": {
+          "not": {
+            "anyOf": [
+              {
+                "required": ["message_index"]
+              },
+              {
+                "required": ["role"]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "policy_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["host", "allow"],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "allow": {
+            "type": "array",
+            "items": {
+              "enum": ["email", "phone", "sin", "postal", "name"]
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "catalogue_results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entry_id", "kind", "expected", "actual", "reached", "result"],
+        "properties": {
+          "entry_id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["leak", "control", "blind_spot", "unrealisable"]
+          },
+          "expected": {
+            "enum": ["finding", "none", "miss"]
+          },
+          "actual": {
+            "enum": ["finding", "none"]
+          },
+          "reached": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "enum": ["notExercised", "missedAsDeclared", "caughtAlthoughDeclared"]
+          },
+          "result": {
+            "enum": ["pass", "fail"]
+          }
+        },
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "blind_spot"
+            }
+          }
+        },
+        "else": {
+          "not": {
+            "required": ["outcome"]
+          }
+        }
+      }
+    }
+  }
+}

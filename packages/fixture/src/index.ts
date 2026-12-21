@@ -26,6 +26,15 @@ import { plant } from './canaries';
 import { assertCaptureComplete, CaptureIncompleteError, removeDeclaredSend } from './completeness';
 
 export { plant } from './canaries';
+export { toAnnotations } from './report/annotations';
+export {
+  catalogueResult,
+  toFindingsJson,
+  validateFindings,
+  type Observation,
+  type RunInput,
+} from './report/json';
+export { toJobSummary } from './report/summary';
 export { RouteBodyCapture, isLoopbackHost, type BodyCapture } from './capture';
 export { assertCaptureComplete, CaptureIncompleteError, removeDeclaredSend } from './completeness';
 

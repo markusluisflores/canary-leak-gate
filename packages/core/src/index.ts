@@ -7,3 +7,4 @@ export * from './types';
 export { exitCode, type ExitCode, type RunOutcome } from './exit';
 export { evaluate, loadPolicy, PolicyError } from './policy';
 export type { HostRule, Policy, Violation } from './policy';
+export type { CatalogueResult, FindingsJson } from './findings';
