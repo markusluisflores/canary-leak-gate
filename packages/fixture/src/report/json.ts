@@ -23,7 +23,10 @@ export type RunInput = {
   policy: Policy;
   canaries: Canary[];
   /** Ids must be unique over the run: capture numbers them from `r1` in every context. */
-  requests: RequestRecord[];
+  requests: (RequestRecord & {
+    /** The catalogue entry whose page load sent it; a catalogue run sets this. */
+    entryId?: string;
+  })[];
   violations: Violation[];
   catalogueResults?: CatalogueResult[];
 };
@@ -126,7 +129,7 @@ export function toFindingsJson(run: RunInput): FindingsJson {
     ci_run_url: run.ciRunUrl,
     canaries: run.canaries.map((c) => ({ ...c, normalised_forms: normaliseForms(c) })),
     requests: run.requests.map((req) => {
-      const { id, host, method, url, headers, initiator } = req;
+      const { id, host, method, url, headers, initiator, entryId } = req;
       const body = partText(req, 'body', '');
       return {
         id,
@@ -137,6 +140,7 @@ export function toFindingsJson(run: RunInput): FindingsJson {
         initiator,
         ...(body !== '' && { body_text: body }),
         truncated: isTruncated(req),
+        ...(entryId !== undefined && { entry_id: entryId }),
       };
     }),
     strings: [...strings.keys()],

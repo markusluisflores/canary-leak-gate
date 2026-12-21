@@ -36,7 +36,7 @@ const request = (id: string, host: string, over: Partial<RequestRecord> = {}): R
   ...over,
 });
 
-const run = (requests: RequestRecord[], over: Partial<RunInput> = {}): RunInput => ({
+const run = (requests: RunInput['requests'], over: Partial<RunInput> = {}): RunInput => ({
   runId: 'run-1',
   gitSha: 'abc123',
   ciRunUrl: 'https://github.com/o/r/actions/runs/1',
@@ -124,6 +124,14 @@ describe('toFindingsJson', () => {
     expect(prompt).toMatchObject({ location: 'prompt', message_index: 0, role: 'system' });
     expect(plain).not.toHaveProperty('message_index');
     expect(plain).not.toHaveProperty('role');
+    expect(validateFindings(json)).toEqual([]);
+  });
+
+  it('keeps the catalogue entry whose page load sent a request', () => {
+    const json = toFindingsJson(run([{ ...pixel, entryId: 'control-a' }, chat]));
+
+    expect(json.requests[0]?.entry_id).toBe('control-a');
+    expect(json.requests[1]).not.toHaveProperty('entry_id');
     expect(validateFindings(json)).toEqual([]);
   });
 

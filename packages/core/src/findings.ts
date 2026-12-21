@@ -32,6 +32,8 @@ export type FindingsJson = {
     /** The body as scanned, which the offsets of a body finding index into. */
     body_text?: string;
     truncated: boolean;
+    /** The catalogue entry whose page load sent it; only on a catalogue run. */
+    entry_id?: string;
   })[];
   /** Every decoded string of every chain, each once; a step's `to` is an index into this list. */
   strings: string[];

@@ -109,6 +109,9 @@
           },
           "truncated": {
             "type": "boolean"
+          },
+          "entry_id": {
+            "type": "string"
           }
         }
       }

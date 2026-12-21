@@ -44,6 +44,8 @@ reports `error` for an entry; `blocked`, `unplayable` and `unsupported` come bac
 `GITHUB_STEP_SUMMARY` and `toAnnotations` the `::error` lines (10 at most, then a notice).
 
 - Only policy violations are listed as `findings`.
+- A catalogue run sets `entryId` on each request, so a finding on any host can be traced to the
+  entry whose page load sent it (`requests[].entry_id`).
 - A step's `to` is an index into `strings`, so a decoded string is stored once.
 - Request ids must be unique over a run. Capture numbers them from `r1` in every context, so a run
   that joins several captures must renumber them, in `requests` and `violations` alike.
