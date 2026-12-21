@@ -19,7 +19,7 @@ export type CatalogueEntry = {
   expected: 'finding' | 'none' | 'miss';
   expectedHost: string;
   source: string;
-  via?: 'webSocket' | 'serviceWorker' | 'webWorker' | 'fetchLater' | 'serverForward';
+  via?: 'webSocket' | 'serviceWorker' | 'webWorker' | 'fetchLater' | 'serverForward' | 'unload';
   note?: string;
 };
 

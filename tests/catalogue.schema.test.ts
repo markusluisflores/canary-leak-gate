@@ -128,6 +128,20 @@ describe('entry schema', () => {
   });
 });
 
+describe('the unload channel', () => {
+  const blind = (over: Record<string, unknown>) =>
+    leak('a', { kind: 'blind_spot', category: 'blind-spot', expected: 'miss', ...over });
+
+  it('accepts via unload on a blind spot', () => {
+    expect(validateEntries([blind({ via: 'unload' })])).toEqual([]);
+  });
+
+  it('rejects via unload on a leak, and an unknown channel on a blind spot', () => {
+    expect(validateEntries([leak('a', { via: 'unload' })])).not.toEqual([]);
+    expect(validateEntries([blind({ via: 'beforeunload' })])).not.toEqual([]);
+  });
+});
+
 describe('validateCatalogue', () => {
   it('accepts a catalogue meeting the minimums', () => {
     expect(validateCatalogue(catalogue(12, 8))).toEqual({ ok: true, errors: [] });
