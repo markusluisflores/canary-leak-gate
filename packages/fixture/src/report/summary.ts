@@ -11,6 +11,11 @@ const escape = (text: string) =>
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;');
 
+/** A name long enough to fill the summary would push every other row out of it. */
+const MAX_CELL = 200;
+const cell = (text: string) =>
+  escape(text.length > MAX_CELL ? `${text.slice(0, MAX_CELL)}…` : text);
+
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 type Finding = FindingsJson['findings'][number];
@@ -32,7 +37,7 @@ function rows({ findings, requests }: FindingsJson): string[] {
       `${f.part} ${f.part_key}`.trim(),
       location(f),
     ];
-    const row = `| ${cells.map(escape).join(' | ')} |`;
+    const row = `| ${cells.map(cell).join(' | ')} |`;
     counts.set(row, (counts.get(row) ?? 0) + 1);
   }
   return [...counts].map(([row, n]) => `${row} ${n} |`);

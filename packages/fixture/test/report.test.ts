@@ -287,6 +287,19 @@ describe('toJobSummary', () => {
     expect(summary).toMatch(/caught although declared[^\n]*blind-caught/);
   });
 
+  it('cuts a very long name, so that it cannot push the other rows out', () => {
+    const long = request('r1', 'pixel.adco.localhost', {
+      url: `http://pixel.adco.localhost/c?${'k'.repeat(1_000_000)}=${lower}`,
+    });
+    const after = request('r2', 'chat.helpbot.localhost', { bodyText: `e=${lower}` });
+    const summary = toJobSummary(toFindingsJson(run([long, after])));
+
+    expect(summary).toContain('| chat.helpbot.localhost | email |');
+    expect(summary).toContain(`${'k'.repeat(100)}`);
+    expect(summary.length).toBeLessThan(2000);
+    expect(summary).not.toContain('more rows');
+  });
+
   it('stays under 1 MiB and says how many rows it left out', () => {
     const query = Array.from({ length: 6000 }, (_, i) => `k${i}${'x'.repeat(200)}=${lower}`);
     const many = request('r1', 'pixel.adco.localhost', {
