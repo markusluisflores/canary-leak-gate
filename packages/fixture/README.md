@@ -36,3 +36,16 @@ would be forgiven in its place.
 A WebSocket to a host that is not loopback fails the run (its URL is checked); frame contents are
 not captured, which is the declared `webSocket` blind spot. `runFlow` also throws when the page
 reports `error` for an entry; `blocked`, `unplayable` and `unsupported` come back in `results`.
+
+## Reports
+
+`toFindingsJson(run)` builds the published findings file (`src/report/findings.schema.json`; types in
+`@canary-leak-gate/core`), `validateFindings` checks one, `toJobSummary` writes the markdown for
+`GITHUB_STEP_SUMMARY` and `toAnnotations` the `::error` lines (10 at most, then a notice).
+
+- Only policy violations are listed as `findings`.
+- A step's `to` is an index into `strings`, so a decoded string is stored once.
+- Request ids must be unique over a run. Capture numbers them from `r1` in every context, so a run
+  that joins several captures must renumber them, in `requests` and `violations` alike.
+- `catalogueResult` derives a catalogue entry's outcome and result from what was observed, and
+  throws for a finding on a blind spot that reached no sink.
