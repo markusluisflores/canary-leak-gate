@@ -43,8 +43,10 @@ entry. Decisions the catalogue left open:
   (the browser posts to the first party, which relays to the vendor host over loopback).
 - A `cookie` entry throws `InterpretError`: no page script can set a cookie for another host.
 
-The page never sends from `pagehide` or `visibilitychange`, and never uses a `SharedWorker`:
-neither is captured (`docs/spikes/capture-matrix.md`).
+The page sends from `pagehide` only for an entry with `via: unload`, and never uses a
+`SharedWorker`: neither is captured (`docs/spikes/capture-matrix.md`). That send is a `fetch` with
+`keepalive` carrying `x-demo-entry-id`, not the entry's `sendBeacon`, because a beacon cannot set
+a header; the page reports it as `queued`, and it goes out when the page is left.
 
 When a flow ends: the page sets `body[data-state=done]` once every send has finished for fetch, XHR and
 image, and once queued for a beacon or `fetchLater`. Wait before reading the sink (500 ms in the

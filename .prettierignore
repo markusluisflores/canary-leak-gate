@@ -9,3 +9,5 @@ coverage/
 playwright-report/
 test-results/
 package-lock.json
+# written by `npm run evidence:pull`
+apps/site/src/data/

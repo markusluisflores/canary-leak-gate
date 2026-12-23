@@ -1,11 +1,12 @@
 import type { Wire } from '../wire';
-import { perform, refererOf, urlFor } from './send.js';
+import { makeBody, perform, refererOf, scriptHeaders, urlFor } from './send.js';
 
 type Canary = { type: 'email' | 'phone' | 'sin' | 'postal' | 'name'; value: string };
 type Plan = { id: string; ok: true; plan: Wire } | { id: string; ok: false; error: string };
 type Result = {
   id: string;
-  status: 'sent' | 'blocked' | 'unsupported' | 'unplayable' | 'error';
+  /** `queued`: an unload send, which goes out only when the page is left. */
+  status: 'sent' | 'queued' | 'blocked' | 'unsupported' | 'unplayable' | 'error';
   detail?: string;
 };
 
@@ -101,12 +102,36 @@ async function viaFetchLater(p: Wire): Promise<Result['status']> {
   return 'sent';
 }
 
+/**
+ * Send as the page is left. A `fetch` with `keepalive` and not the entry's `sendBeacon`, because a
+ * beacon cannot carry the header by which the sink record is told apart from any other.
+ */
+function sendOnLeave(id: string, p: Wire): void {
+  window.addEventListener(
+    'pagehide',
+    () => {
+      const init: RequestInit = {
+        method: p.method,
+        headers: { ...scriptHeaders(p), 'x-demo-entry-id': id },
+        keepalive: true,
+      };
+      const body = makeBody(p);
+      if (body !== undefined) init.body = body;
+      void fetch(urlFor(p), init);
+    },
+    { once: true },
+  );
+}
+
 async function play(p: Plan): Promise<Result> {
   if (!p.ok) return { id: p.id, status: 'unplayable', detail: p.error };
   const w = p.plan;
   try {
     prepareReferer(w);
     switch (w.via) {
+      case 'unload':
+        sendOnLeave(p.id, w);
+        return { id: p.id, status: 'queued' };
       case 'webWorker':
         await viaWorker(w);
         break;

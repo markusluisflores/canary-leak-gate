@@ -139,7 +139,7 @@ Sessions attached to other targets, such as the worker itself, were not measured
 
 | Gap                                                                                          | Measured                                                                         | Consequence                                                                                                         |
 | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Send from `pagehide` or `visibilitychange` during a navigation (beacon or `keepalive` fetch) | Chromium: 0 of 10 seen, 10 of 10 received                                        | A real gap: analytics scripts do send at this moment. Must be a README limit. The demo's vendors must not send then |
+| Send from `pagehide` or `visibilitychange` during a navigation (beacon or `keepalive` fetch) | Chromium: 0 of 10 seen, 10 of 10 received                                        | A real gap: analytics scripts do send at this moment. Must be a README limit. In the demo only the declared blind spot (`via: unload`) sends then |
 | Request from a `SharedWorker` (string or `Blob` body)                                        | received, no request event and no handler call, in Chromium and Firefox          | README limit. It is not a catalogue blind spot: no entry uses it                                                    |
 | File picked from disk, inside `FormData`                                                     | the multipart arrives without the file's contents (195 of 211 bytes)             | README limit. The same file sent as the bare body is captured. The wrapper did capture this case                    |
 | `fetchLater()`                                                                               | not seen when routed (without routing, the timer and navigation cases were seen) | Already a declared blind spot                                                                                       |
@@ -384,6 +384,8 @@ Body-less sends, comparing the query of the URL in the request event with the qu
 The result was the same in all three passes and in Firefox.
 
 ## Sends while the page is going away
+
+**Added in Task 10 (Chromium 160, Playwright 1.66.0, Windows, 3 tries each, `pagehide` during a same-origin navigation):** with the route on, only a send that needs no CORS preflight reached the sink. A string `sendBeacon` and a string `keepalive` `fetch` with no custom header arrived 3 of 3. A JSON `Blob` beacon, a `keepalive` `fetch` with a JSON `Blob`, and one with a custom header arrived 0 of 3. Without the route all of these arrived 3 of 3. No capture saw any of them. So the demo's unload entry, which carries `x-demo-entry-id`, does not leave the browser under the gate and reads "not exercised".
 
 Chromium, plain:
 

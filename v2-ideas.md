@@ -34,3 +34,4 @@ All raised 2026-12-12 by the design session (from the seed reviewer's list) unle
 - Offer the matcher to playwright-privacy-guard upstream.
 - Base32, base58, ROT-n, LZString decoders (Leaky Forms covers several).
 - Hash-of-hash (two hash layers) decoding.
+- 2026-12-22 (Task 10 session): a WebSocket to a host that is not loopback is recorded only once it sends its handshake or fails; one still resolving or connecting when the capture is read (500 ms) is neither recorded nor blocked. Nothing has been sent on it by then, but the attempt goes unreported. `context.routeWebSocket` could record and refuse it when it is made. This was also why the Task 8 spec for it failed now and then.
