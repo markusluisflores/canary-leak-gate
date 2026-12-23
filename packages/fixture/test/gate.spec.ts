@@ -48,7 +48,7 @@ test('the gate refuses an entry id it does not know', async ({ browser, canary }
   await expect(runGate(browser, canary.demo, ['no-such-entry'])).rejects.toThrow(/no-such-entry/);
 });
 
-test('runFlow leaves the page for an unload entry and the run passes completeness', async ({
+test('runFlow queues an unload entry, leaves the page and returns a run', async ({
   canary,
 }, testInfo) => {
   const id = 'blind-unload-beacon-email';

@@ -385,7 +385,7 @@ The result was the same in all three passes and in Firefox.
 
 ## Sends while the page is going away
 
-**Added in Task 10 (Chromium 160, Playwright 1.66.0, Windows, 3 tries each, `pagehide` during a same-origin navigation):** with the route on, only a send that needs no CORS preflight reached the sink. A string `sendBeacon` and a string `keepalive` `fetch` with no custom header arrived 3 of 3. A JSON `Blob` beacon, a `keepalive` `fetch` with a JSON `Blob`, and one with a custom header arrived 0 of 3. Without the route all of these arrived 3 of 3. No capture saw any of them. So the demo's unload entry, which carries `x-demo-entry-id`, does not leave the browser under the gate and reads "not exercised".
+**Added in Task 10 (Chromium 160, Playwright 1.66.0, Windows, 3 tries each, `pagehide` during a same-origin navigation):** with the route on, only a send that needs no CORS preflight reached the sink. A string `sendBeacon` and a string `keepalive` `fetch` with no custom header arrived 3 of 3. A JSON `Blob` beacon, a `keepalive` `fetch` with a JSON `Blob`, and one with a custom header arrived 0 of 3. Without the route all of these arrived 3 of 3. No capture saw any of them. So the demo's unload entry, which carries `x-demo-entry-id`, does not leave the browser under the gate and reads "not exercised". No committed probe reproduces this measurement: unlike the rest of this document, it does not come from a run of `spikes/capture/`. The `beacon-blob, pagehide` rows below that read 10/10 received, routed ones included, do not contradict it: their `Blob` is `text/plain` (`spikes/capture/capture.spec.ts`), which needs no preflight.
 
 Chromium, plain:
 
