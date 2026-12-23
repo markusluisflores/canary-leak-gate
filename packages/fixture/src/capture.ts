@@ -39,6 +39,25 @@ function initiatorOf(type: string): RequestRecord['initiator'] {
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 /**
+ * Headers by lowercase name, repeats joined as HTTP joins them. Not `allHeaders()`: it drops a
+ * header named `__proto__`, which would hide a value in it. `Object.fromEntries` keeps it.
+ */
+async function headersOf(request: Request): Promise<Record<string, string>> {
+  const list = await request.headersArray().catch(() => undefined);
+  if (!list) return request.headers();
+  const values = new Map<string, string[]>();
+  for (const { name, value } of list) {
+    const key = name.toLowerCase();
+    const seen = values.get(key);
+    if (seen) seen.push(value);
+    else values.set(key, [value]);
+  }
+  return Object.fromEntries(
+    [...values].map(([key, all]) => [key, all.join(key === 'cookie' ? '; ' : ', ')]),
+  );
+}
+
+/**
  * Capture by a pass-through route plus request events (capture matrix, "Task 8 decision").
  *
  * The route's only job is to turn interception on: in Chromium a `Blob` body is empty in
@@ -81,7 +100,7 @@ export class RouteBodyCapture implements BodyCapture {
 
   private async read(request: Request, id: string): Promise<RequestRecord> {
     const url = request.url();
-    const headers = await request.allHeaders().catch(() => request.headers());
+    const headers = await headersOf(request);
     const body = request.postDataBuffer();
     const bytes = new Uint8Array(body ?? new Uint8Array());
     let bodyText: string | undefined;

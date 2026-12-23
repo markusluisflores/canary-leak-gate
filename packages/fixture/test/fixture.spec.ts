@@ -181,9 +181,14 @@ test('a WebSocket to a host that is not loopback is recorded and fails the run',
   canary,
 }) => {
   const { page, finish } = await opened(canary);
-  await page.evaluate(() => {
-    new WebSocket('wss://tracker.example.invalid/socket').onerror = () => undefined;
-  });
+  // Playwright reports a socket at its handshake or its error, not when it is made: wait for the
+  // error, because a slow DNS failure can outlast the settle time (v2-ideas.md).
+  await page.evaluate(
+    () =>
+      new Promise<void>((failed) => {
+        new WebSocket('wss://tracker.example.invalid/socket').onerror = () => failed();
+      }),
+  );
   const done = await finish();
   expect(done.external).toEqual(['wss://tracker.example.invalid/socket']);
   expect(() => judge({ ...done, canaries: canary.plant(), policy: loadDefaultPolicy() })).toThrow(
