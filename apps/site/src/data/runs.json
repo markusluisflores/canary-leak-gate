@@ -1,0 +1,17 @@
+{
+  "red": {
+    "id": "51232104986",
+    "number": 4,
+    "url": "https://github.com/markusluisflores/canary-leak-gate/actions/runs/51232104986"
+  },
+  "green": {
+    "id": "51232052719",
+    "number": 3,
+    "url": "https://github.com/markusluisflores/canary-leak-gate/actions/runs/51232052719"
+  },
+  "catalogue": {
+    "id": "51231955539",
+    "number": 3,
+    "url": "https://github.com/markusluisflores/canary-leak-gate/actions/runs/51231955539"
+  }
+}
