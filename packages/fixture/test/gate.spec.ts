@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FindingsJson } from '@canary-leak-gate/core';
 import { expect, loadDefaultPolicy, test, toFindingsJson, validateFindings } from '../src';
 import { GATE_GREEN, runGate } from '../src/gate';
@@ -62,17 +62,25 @@ test('runFlow leaves the page for an unload entry and the run passes completenes
 });
 
 /** The gate as CI runs it: its own process, so its exit code is the gate's. */
-function gateCli(leaks: string, out: string) {
+function gateCli(
+  leaks: string,
+  out: string,
+  { env = {}, preload = [] }: { env?: Record<string, string>; preload?: string[] } = {},
+) {
   const file = join(out, 'leaks.json');
   writeFileSync(file, leaks);
-  return spawnSync(process.execPath, ['--import', 'tsx', 'scripts/gate.ts'], {
+  const imports = ['tsx', ...preload].flatMap((name) => ['--import', name]);
+  return spawnSync(process.execPath, [...imports, 'scripts/gate.ts'], {
     cwd: ROOT,
     encoding: 'utf8',
+    // A gate that hangs is killed and has no exit status.
+    timeout: 30_000,
     env: {
       ...process.env,
       GATE_LEAKS: file,
       GATE_OUT: out,
       GITHUB_STEP_SUMMARY: join(out, 'summary.md'),
+      ...env,
     },
   });
 }
@@ -103,6 +111,43 @@ test('the gate script exits 0 when clean, 1 on a leak and 2 on a bad leak list',
 
   const bad = gateCli('{"leaks": 1}', dir('bad'));
   expect(bad.status).toBe(2);
+});
+
+// eslint-disable-next-line no-empty-pattern
+test('the gate script exits 2 on an entry id the catalogue does not have', async ({}, testInfo) => {
+  mkdirSync(testInfo.outputDir, { recursive: true });
+  const run = gateCli('["no-such-entry"]', testInfo.outputDir);
+  expect(run.status, run.stderr).toBe(2);
+  expect(run.stderr).toContain('no-such-entry');
+});
+
+// eslint-disable-next-line no-empty-pattern
+test('the gate script exits 3 when the browser cannot start', async ({}, testInfo) => {
+  test.slow();
+  const none = testInfo.outputPath('no-browsers');
+  mkdirSync(none, { recursive: true });
+  const run = gateCli('[]', testInfo.outputDir, { env: { PLAYWRIGHT_BROWSERS_PATH: none } });
+  expect(run.status, run.stderr).toBe(3);
+  expect(run.stderr).toContain('browserType.launch');
+});
+
+// eslint-disable-next-line no-empty-pattern
+test('the gate script exits 3 when a module fails to load', async ({}, testInfo) => {
+  const hook = testInfo.outputPath('broken-module.mjs');
+  writeFileSync(
+    hook,
+    `import { registerHooks } from 'node:module';
+     registerHooks({
+       load(url, context, nextLoad) {
+         if (url.endsWith('/report/json.ts')) throw new Error('broken module');
+         return nextLoad(url, context);
+       },
+     });`,
+  );
+  mkdirSync(testInfo.outputDir, { recursive: true });
+  const run = gateCli('[]', testInfo.outputDir, { preload: [pathToFileURL(hook).href] });
+  expect(run.status, run.stderr).toBe(3);
+  expect(run.stderr).toContain('broken module');
 });
 
 test('an entry nothing can send plays and reaches nothing', async ({ canary }) => {

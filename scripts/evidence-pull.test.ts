@@ -37,17 +37,33 @@ const violation = {
   rule: null,
 };
 
-const run = (number: number, conclusion: string, json: unknown): Run => ({
+const run = (number: number, conclusion: string, workflowName: string, json: unknown): Run => ({
   number,
   url: `https://github.com/o/r/actions/runs/${number}`,
   conclusion,
+  workflowName,
+  headSha: 'abc',
   findings: json,
 });
 
+/** A run that is right in every way for its place but the ones given. */
+const slot = {
+  '11': (over = {}) =>
+    run(1, 'failure', 'Gate', findings({ run_id: '11', findings: [violation], ...over })),
+  '22': (over = {}) => run(2, 'success', 'Gate', findings({ run_id: '22', ...over })),
+  '33': (over = {}) =>
+    run(
+      3,
+      'success',
+      'Catalogue',
+      findings({ run_id: '33', findings: [violation], catalogue_results: [], ...over }),
+    ),
+};
+
 const good: Record<string, Run> = {
-  '11': run(1, 'failure', findings({ findings: [violation] })),
-  '22': run(2, 'success', findings()),
-  '33': run(3, 'success', findings({ findings: [violation], catalogue_results: [] })),
+  '11': slot['11'](),
+  '22': slot['22'](),
+  '33': slot['33'](),
 };
 const ids = { red: '11', green: '22', catalogue: '33' };
 
@@ -77,12 +93,31 @@ describe('evidence-pull', () => {
   };
 
   it('rejects JSON that fails the schema, and writes nothing', () => {
-    refused('33', run(3, 'success', { schema_version: '1' }), /catalogue.*schema|schema/);
+    refused('33', { ...good['33']!, findings: { schema_version: '1' } }, /catalogue.*schema/);
   });
 
   it('rejects a run that is not what its place says', () => {
-    refused('11', good['22']!, /red/);
-    refused('22', good['11']!, /green/);
-    refused('33', good['22']!, /catalogue/);
+    // The other run's conclusion and contents under this place's own id, commit and workflow.
+    refused('11', { ...slot['11']({ findings: [] }), conclusion: 'success' }, /not a red run/);
+    refused(
+      '22',
+      { ...slot['22']({ findings: [violation] }), conclusion: 'failure' },
+      /not a green/,
+    );
+    refused('33', slot['33']({ catalogue_results: undefined }), /not a catalogue run/);
+  });
+
+  it('rejects findings that name another run id', () => {
+    refused('33', slot['33']({ run_id: '34' }), /run_id 34/);
+  });
+
+  it('rejects findings of another commit than the run’s', () => {
+    refused('22', slot['22']({ git_sha: 'def' }), /git_sha def/);
+  });
+
+  it('rejects a run of another workflow', () => {
+    refused('11', { ...good['11']!, workflowName: 'Catalogue' }, /workflow Catalogue/);
+    refused('22', { ...good['22']!, workflowName: 'CI' }, /workflow CI/);
+    refused('33', { ...good['33']!, workflowName: 'Gate' }, /workflow Gate/);
   });
 });

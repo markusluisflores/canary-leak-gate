@@ -43,17 +43,24 @@ export function joinRuns(loads: Load[]): {
 
 const HASH = /^(md5|sha1|sha256|sha512)$/;
 
+/** A first-name or last-name form in a transform label (see `FORM_NAMES` in core). */
+const NAME_PIECE = /\b(first|last)(?:-lowercase|-no-punct)?\(/;
+
 /**
  * Whether a violation is the one a leak entry expects (AC2: type, host and transform; the host is
  * the caller's). It must be of the entry's data type, name the entry's hash, or no hash if the
- * entry hashes nothing, and be the whole value unless the entry itself sends only the local part.
+ * entry hashes nothing, and be the whole value unless the entry itself sends only that part of it:
+ * the local part of an email, or a first or last name.
  */
 function isExpected(entry: CatalogueEntry, { canaryType, transform }: Violation): boolean {
   const ops = entry.transform.map((step) => step.op);
   const hash = ops.find((op) => HASH.test(op));
   const named = /^(md5|sha1|sha256|sha512)\(/.exec(transform)?.[1];
+  const sent = entry.transform.find((step) => step.op === 'name_part')?.args?.['part'];
+  const piece = NAME_PIECE.exec(transform)?.[1];
   return (
     canaryType === entry.dataType &&
+    (piece === undefined || piece === sent) &&
     named === hash &&
     (ops.includes('local_part') || !transform.includes('local-part('))
   );

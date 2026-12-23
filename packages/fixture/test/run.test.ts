@@ -78,6 +78,23 @@ describe('observe', () => {
     expect(found(with_('local_part'), 'email', 'local-part(email)')).toBe('finding');
   });
 
+  it('part of a name finds only a leak of that part', () => {
+    const named = (...transform: CatalogueEntry['transform']) =>
+      ({ ...entry('leak'), dataType: 'name', transform }) as CatalogueEntry;
+    const part = (which: string) => ({ op: 'name_part', args: { part: which } }) as const;
+    const got = (e: CatalogueEntry, transform: string) => found(e, 'name', transform);
+    for (const e of [named(), named(part('full')), named(part('joined'))]) {
+      expect(got(e, 'first(name)')).toBe('none');
+      expect(got(e, 'sha256(last-lowercase(name)) hex')).toBe('none');
+      expect(got(e, 'hex(first-no-punct(name))')).toBe('none');
+      expect(got(e, 'full-lowercase(name)')).toBe('finding');
+    }
+    expect(got(named(part('first')), 'first-lowercase(name)')).toBe('finding');
+    expect(got(named(part('first')), 'last(name)')).toBe('none');
+    expect(got(named(part('last')), 'last-no-punct(name)')).toBe('finding');
+    expect(got(named(part('last')), 'first(name)')).toBe('none');
+  });
+
   it('a hashed leak is found only under its own hash, and a plain one under none', () => {
     const hashed = with_('lowercase', 'sha256');
     expect(found(hashed, 'email', 'sha256(trim+lowercase(email)) hex')).toBe('finding');
