@@ -32,6 +32,27 @@ async function play(page: import('@playwright/test').Page, query: string) {
   return { results, received: demo.sink.received() };
 }
 
+/** A same-origin navigation, which is when an unload entry sends. */
+async function leave(page: import('@playwright/test').Page) {
+  await page.goto(`http://app.prequal.localhost:${demo.port}/apply/next`);
+  await page.waitForTimeout(500);
+  return demo.sink.received();
+}
+
+test('the unload entry is sent from pagehide only when its data asks', async ({ page }) => {
+  const unload = await play(page, '?entry=blind-unload-beacon-email');
+  expect(unload.received).toHaveLength(0);
+  const after = await leave(page);
+  expect(after.map((r) => [r.host, r.method, r.entryId])).toEqual([
+    ['errors.bugtrail.localhost', 'POST', 'blind-unload-beacon-email'],
+  ]);
+
+  const ordinary = await play(page, '?entry=leak-analytics-email-beacon-blob');
+  expect(ordinary.received).toHaveLength(1);
+  expect(ordinary.received[0]!.entryId).toBeUndefined();
+  expect(await leave(page)).toHaveLength(1);
+});
+
 test('the page itself is branded fictional and posts to its own API when no leak is on', async ({
   page,
 }) => {
@@ -44,7 +65,9 @@ test('the page itself is branded fictional and posts to its own API when no leak
 
 for (const entry of entries) {
   test(`one request for ${entry.id}`, async ({ page }) => {
-    const { results, received } = await play(page, `?entry=${entry.id}`);
+    const played = await play(page, `?entry=${entry.id}`);
+    const { results } = played;
+    const received = entry.via === 'unload' ? await leave(page) : played.received;
     expect(results).toHaveLength(1);
 
     if (entry.kind === 'unrealisable' || entry.part === 'cookie') {
@@ -58,7 +81,7 @@ for (const entry of entries) {
       expect(received).toHaveLength(0);
       return;
     }
-    expect(results[0]!.status, results[0]!.detail).toBe('sent');
+    expect(results[0]!.status, results[0]!.detail).toBe(entry.via === 'unload' ? 'queued' : 'sent');
     if (entry.via === 'serverForward') {
       expect(received.map((r) => r.host).sort()).toEqual(
         ['api.prequal.localhost', entry.expectedHost].sort(),

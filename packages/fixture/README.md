@@ -51,3 +51,11 @@ reports `error` for an entry; `blocked`, `unplayable` and `unsupported` come bac
   that joins several captures must renumber them, in `requests` and `violations` alike.
 - `catalogueResult` derives a catalogue entry's outcome and result from what was observed, and
   throws for a finding on a blind spot that reached no sink.
+
+## Sends made as the page is left
+
+A send from `pagehide` is not captured. With the route on (measured in Chromium 160), one that
+needs a CORS preflight also never leaves the browser, so a leak sent that way neither reaches the
+vendor during a test run nor shows in it. The demo's unload entry is one of these and reads
+"not exercised". It is played with a `fetch` with `keepalive`, not its `sendBeacon`, because only
+a header can identify its sink record.

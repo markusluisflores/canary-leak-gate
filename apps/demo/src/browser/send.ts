@@ -51,7 +51,7 @@ export function refererOf(headers: Record<string, string>): string | undefined {
 }
 
 /** Headers a script may set; the Referer is the page's to decide. */
-function scriptHeaders(p: Wire): Record<string, string> {
+export function scriptHeaders(p: Wire): Record<string, string> {
   return Object.fromEntries(
     Object.entries(p.headers).filter(([k]) => k.toLowerCase() !== 'referer'),
   );
