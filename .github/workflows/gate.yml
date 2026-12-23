@@ -1,0 +1,57 @@
+# The gate on a pull request: the demo flow under capture with the leaks listed in
+# `gate-leaks.json` turned on (none on a clean branch). Exit codes: 0 clean, 1 violations,
+# 2 policy or input invalid, 3 capture incomplete or internal error. Annotations and a job summary
+# name what leaked; the findings JSON is uploaded as the artifact `findings`.
+# It only reads the repository, so it is safe to re-run.
+# Secrets required: none.
+# Manual trigger: gh workflow run gate.yml
+name: Gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Run the leak gate on the demo flow
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          code=0
+          npm run gate || code=$?
+          case "$code" in
+            0) ;;
+            1) echo "::notice title=Gate exit 1::Canary data reached a host the policy does not allow. The annotations and job summary name it." ;;
+            2) echo "::error title=Gate exit 2::privacy.policy.yml or gate-leaks.json is invalid. The log above says what." ;;
+            *) echo "::error title=Gate exit $code::The capture was incomplete or the gate itself failed. The log above says why." ;;
+          esac
+          exit "$code"
+      - name: Upload the findings JSON
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: findings
+          path: gate-results/findings.json
+          if-no-files-found: warn

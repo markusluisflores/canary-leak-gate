@@ -3,6 +3,8 @@ dist/
 coverage/
 playwright-report/
 test-results/
+catalogue-results/
+gate-results/
 .env
 .env.*
 *.log

@@ -36,6 +36,7 @@ export {
 } from './report/json';
 export { toJobSummary } from './report/summary';
 export { RouteBodyCapture, isLoopbackHost, type BodyCapture } from './capture';
+export { joinRuns, observe, runMeta, scoreSummary, type Load } from './run';
 export { assertCaptureComplete, CaptureIncompleteError, removeDeclaredSend } from './completeness';
 
 /**
@@ -177,7 +178,8 @@ export function judge(input: {
   let received = input.received;
   if (input.entryId) {
     const entry = loadCatalogue().find((e) => e.id === input.entryId);
-    if (entry) received = removeDeclaredSend(entry, interpret(entry, canaries), received);
+    // Only a `via` entry declares a send; `interpret` throws for an entry nothing can send.
+    if (entry?.via) received = removeDeclaredSend(entry, interpret(entry, canaries), received);
   }
   assertCaptureComplete(captured, received, input.dropped);
   const violations = captured.flatMap((req) => evaluate(policy, req, scan(req, canaries)));
@@ -220,6 +222,9 @@ export async function runFlow(
       throw new CaptureIncompleteError(
         `the page could not play: ${failed.map((r) => `${r.id} (${r.detail ?? 'error'})`).join(', ')}`,
       );
+    // An unload send goes out only as the page is left, by a same-origin navigation.
+    if (loadCatalogue().find((e) => e.id === entryId)?.via === 'unload')
+      await page.goto(`http://${APP_HOST}:${demo.port}/apply/next`);
     const done = await cap.finish();
     const judged = judge({ ...done, canaries, policy, ...(entryId ? { entryId } : {}) });
     return { ...judged, received: done.received, results };

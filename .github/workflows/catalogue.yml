@@ -1,0 +1,55 @@
+# The catalogue run (check name `catalogue`): every catalogue entry on its own page load, scored.
+# Fails if an in-matrix leak is missed, a control is reported or the capture is incomplete.
+# The score is in the job summary; the findings JSON is uploaded as the artifact `findings`.
+# It only reads the repository, so it is safe to re-run.
+# Secrets required: none.
+# Manual trigger: gh workflow run catalogue.yml
+name: Catalogue
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  catalogue:
+    name: catalogue
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Check the catalogue files against their schema
+        run: npm run catalogue:validate
+      - name: Play every catalogue entry and score the run
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          npm run catalogue || {
+            echo "::error title=Catalogue run failed::Read the score in the job summary: a missed in-matrix leak or a reported control fails the run. If there is no score, the log above names the entry whose page load failed."
+            exit 1
+          }
+      - name: Upload the findings JSON
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: findings
+          path: catalogue-results/findings.json
+          if-no-files-found: warn
