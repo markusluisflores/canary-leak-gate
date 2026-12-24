@@ -13,3 +13,11 @@ regex = '''(?i)[a-z]:[\\/]{1,2}users[\\/]{1,2}[^\\/\r\n"'<>]+[\\/]'''
 id = "msys-device-path"
 description = "Local Git Bash, WSL, Cygwin or editor-URI user-profile path"
 regex = '''(?i)(?:^|-i|file://|/file|[\\/]{1,2}(?:mnt|cygdrive)|[^a-z0-9_.}\\-])[\\/]{1,2}[a-z][\\/]{1,2}users[\\/]{1,2}[^\\/\r\n"'<>]+[\\/]'''
+
+# Pulled CI evidence holds only generated canary data.
+[[allowlists]]
+description = "Generated evidence: local demo URL with a random port, and one encoded canary name"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/site/src/data/(catalogue|red|green)\.json$''']
+regexes = ['''^\d{2,5}/api/applicant$''', '''^Qnlydml6cGF2IFN3ZHpybWNlZg==$''']

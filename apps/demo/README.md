@@ -46,7 +46,8 @@ entry. Decisions the catalogue left open:
 The page sends from `pagehide` only for an entry with `via: unload`, and never uses a
 `SharedWorker`: neither is captured (`docs/spikes/capture-matrix.md`). That send is a `fetch` with
 `keepalive` carrying `x-demo-entry-id`, not the entry's `sendBeacon`, because a beacon cannot set
-a header; the page reports it as `queued`, and it goes out when the page is left.
+a header; the page reports it as `queued`, and it goes out when the page is left. Under `runFlow` or
+the gate it needs a preflight and never leaves the browser (`packages/fixture/README.md`).
 
 When a flow ends: the page sets `body[data-state=done]` once every send has finished for fetch, XHR and
 image, and once queued for a beacon or `fetchLater`. Wait before reading the sink (500 ms in the

@@ -32,9 +32,13 @@ async function play(page: import('@playwright/test').Page, query: string) {
   return { results, received: demo.sink.received() };
 }
 
-/** A same-origin navigation, which is when an unload entry sends. */
-async function leave(page: import('@playwright/test').Page) {
+/**
+ * A same-origin navigation, which is when an unload entry sends. Waits for at least `expected`
+ * records, then settles so that an extra send is still caught.
+ */
+async function leave(page: import('@playwright/test').Page, expected = 0) {
   await page.goto(`http://app.prequal.localhost:${demo.port}/apply/next`);
+  await expect.poll(() => demo.sink.received().length).toBeGreaterThanOrEqual(expected);
   await page.waitForTimeout(500);
   return demo.sink.received();
 }
@@ -42,7 +46,7 @@ async function leave(page: import('@playwright/test').Page) {
 test('the unload entry is sent from pagehide only when its data asks', async ({ page }) => {
   const unload = await play(page, '?entry=blind-unload-beacon-email');
   expect(unload.received).toHaveLength(0);
-  const after = await leave(page);
+  const after = await leave(page, 1);
   expect(after.map((r) => [r.host, r.method, r.entryId])).toEqual([
     ['errors.bugtrail.localhost', 'POST', 'blind-unload-beacon-email'],
   ]);
@@ -67,7 +71,7 @@ for (const entry of entries) {
   test(`one request for ${entry.id}`, async ({ page }) => {
     const played = await play(page, `?entry=${entry.id}`);
     const { results } = played;
-    const received = entry.via === 'unload' ? await leave(page) : played.received;
+    const received = entry.via === 'unload' ? await leave(page, 1) : played.received;
     expect(results).toHaveLength(1);
 
     if (entry.kind === 'unrealisable' || entry.part === 'cookie') {
