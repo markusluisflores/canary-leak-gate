@@ -51,6 +51,24 @@ const FAKE = [
   },
 ];
 
+/** `main` with its output held back: a made-up score must not read as a real one in the CI log. */
+async function quietMain(args: string[]) {
+  const { stdout, stderr } = process;
+  const writes = [stdout.write, stderr.write] as const;
+  let output = '';
+  const hold = (chunk: string | Uint8Array) => {
+    output += String(chunk);
+    return true;
+  };
+  stdout.write = hold;
+  stderr.write = hold;
+  try {
+    return { code: await main(args), output };
+  } finally {
+    [stdout.write, stderr.write] = writes;
+  }
+}
+
 // eslint-disable-next-line no-empty-pattern
 test('rehearsal: a made-up hold-out is verified, scored once and recorded', async ({}, info) => {
   // The made-up score must not show up as a score in the CI job summary.
@@ -66,7 +84,8 @@ test('rehearsal: a made-up hold-out is verified, scored once and recorded', asyn
     ...['--out', info.outputPath('out')],
   ];
 
-  expect(await main(args)).toBe(0);
+  const first = await quietMain(args);
+  expect(first.code, first.output).toBe(0);
   const written = readFileSync(info.outputPath('out', 'holdout-result.json'), 'utf8');
   expect(JSON.parse(written)).toMatchObject({
     recall: { hit: 1, total: 2 },
@@ -76,6 +95,7 @@ test('rehearsal: a made-up hold-out is verified, scored once and recorded', asyn
   });
 
   // A second run into the same place does not replace the first result.
-  expect(await main(args)).toBe(1);
+  const second = await quietMain(args);
+  expect(second.code, second.output).toBe(1);
   expect(readFileSync(info.outputPath('out', 'holdout-result.json'), 'utf8')).toBe(written);
 });

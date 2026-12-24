@@ -1,9 +1,9 @@
 // The sealed hold-out (AC13, design section 6): checks `catalogue/holdout.yml` against the SHA-256
 // committed with the catalogue, plays each entry through the demo under capture and writes the
-// score to `holdout-results/holdout-result.json`. Once a result is committed to the site data the
-// file is only checked, never scored again: the first score stands. Exits 1 if the hash differs,
-// the file is invalid, the demo vendors cannot play an entry, or the run itself fails. A missed
-// leak is not a failure: the hold-out is published, not gated.
+// score to `holdout-results/holdout-result.json`. On a checkout whose site data holds a result the
+// file is only checked, not scored; an older commit without one would score it again. Exits 1 if
+// the hash differs, the file is invalid, the demo vendors cannot play an entry, or the run itself
+// fails. A missed leak is not a failure: the hold-out is published, not gated.
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

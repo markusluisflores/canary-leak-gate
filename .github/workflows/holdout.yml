@@ -1,8 +1,10 @@
 # The sealed hold-out (AC13): checks `catalogue/holdout.yml` against the SHA-256 committed with the
 # catalogue and scores it once. The score is in the job summary; the artifact `holdout-result` holds
 # `holdout-result.json`, which `npm run evidence:pull -- --holdout <run-id>` copies to the site data.
-# It runs on a push that changes the file (the commit that reveals it). It is safe to re-run: once
-# the result is committed it only checks the hash, so the first score stands.
+# It runs on a push that changes the file (the commit that reveals it). Do not re-run the run that
+# scored it: "Re-run jobs" checks out that commit, which has no recorded result, so it would score
+# the file again. A run on a commit that holds the recorded result only checks the hash, and
+# `evidence:pull` refuses to replace that result.
 # It only reads the repository.
 # Secrets required: none.
 # Manual trigger: gh workflow run holdout.yml
