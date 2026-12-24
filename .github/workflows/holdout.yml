@@ -1,0 +1,55 @@
+# The sealed hold-out (AC13): checks `catalogue/holdout.yml` against the SHA-256 committed with the
+# catalogue and scores it once. The score is in the job summary; the artifact `holdout-result` holds
+# `holdout-result.json`, which `npm run evidence:pull -- --holdout <run-id>` copies to the site data.
+# It runs on a push that changes the file (the commit that reveals it). Do not re-run the run that
+# scored it: "Re-run jobs" checks out that commit, which has no recorded result, so it would score
+# the file again. A run on a commit that holds the recorded result only checks the hash, and
+# `evidence:pull` refuses to replace that result.
+# It only reads the repository.
+# Secrets required: none.
+# Manual trigger: gh workflow run holdout.yml
+name: Hold-out
+
+on:
+  push:
+    branches: ['**']
+    paths: ['catalogue/holdout.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  holdout:
+    name: holdout
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Verify the sealed hold-out and score it once
+        run: |
+          npm run holdout || {
+            echo "::error title=Hold-out not scored::The log above says why: the hash differs, the file is invalid, the demo vendors cannot play an entry, or the run failed."
+            exit 1
+          }
+      - name: Upload the hold-out result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: holdout-result
+          path: holdout-results/holdout-result.json
+          if-no-files-found: warn

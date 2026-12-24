@@ -30,6 +30,26 @@ describe('the committed catalogue', () => {
   });
 });
 
+// Pinned because the first hold-out score must never be overwritten or hand-edited.
+describe('the first hold-out score', () => {
+  it('is the committed result of the recorded run, byte for byte', () => {
+    const sha256 = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+    const file = fileURLToPath(
+      new URL('../apps/site/src/data/holdout-result.json', import.meta.url),
+    );
+    const sealed = readFileSync(join(catalogue, 'holdout.sha256'), 'utf8').trim();
+
+    expect(sha256(join(catalogue, 'holdout.yml'))).toBe(sealed);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+      holdout_sha256: sealed,
+      run_id: '51495111578',
+      git_sha: 'c70af5d4bb6283c942006a6afb10c4649f0547a7',
+      scored_at: '2026-12-24T02:51:40.346Z',
+    });
+    expect(sha256(file)).toBe('9ecd8c560e81ac5b45d4fa2bbaa52b4708f5cb7aad91b32b3f1d8e7ca4ca534d');
+  });
+});
+
 describe('holdoutMatchesHash', () => {
   function sealed(content?: string): string {
     const dir = mkdtempSync(join(tmpdir(), 'holdout-'));

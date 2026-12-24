@@ -1,0 +1,267 @@
+# Sealed hold-out set. Not to be read until the detector is finished.
+
+- id: hold-analytics-email-sha512-hex-upper
+  kind: leak
+  category: hashed
+  vendor: analytics
+  dataType: email
+  transport: xhr
+  bodyType: urlsearchparams
+  part: body
+  partKey: eh
+  transform:
+    - op: trim
+    - op: lowercase
+    - op: sha512
+      args: { render: hex_upper }
+    - op: form_field
+      args: { key: eh }
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Uppercase-hex SHA-512 of the normalised email as a form value.
+
+- id: hold-sessionreplay-name-base64-unpadded-query
+  kind: leak
+  category: encoded
+  vendor: sessionreplay
+  dataType: name
+  transport: image
+  bodyType: none
+  part: query
+  partKey: n
+  transform:
+    - op: name_part
+      args: { part: full }
+    - op: lowercase
+    - op: base64
+      args: { url_safe: true, padding: false }
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: Lowercase full name as unpadded base64url in an image query.
+
+- id: hold-errorreporter-phone-header-plain
+  kind: leak
+  category: header
+  vendor: errorreporter
+  dataType: phone
+  transport: fetchKeepalive
+  bodyType: none
+  part: header
+  partKey: X-Bugtrail-Context
+  transform:
+    - op: digits_only
+    - op: group
+      args: { sizes: [3, 3, 4], separator: " " }
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: Spaced phone digits in a custom context header.
+
+- id: hold-aichat-email-local-part-user
+  kind: leak
+  category: ai-prompt
+  vendor: aichat
+  dataType: email
+  transport: xhr
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: local_part
+    - op: lowercase
+    - op: prefix
+      args: { text: "Hi, my username is " }
+    - op: chat
+      args: { role: user }
+  expected: finding
+  expectedHost: chat.helpbot.localhost
+  source: invented
+  note: Lowercase email local part typed into the chat as a username.
+
+- id: hold-adpixel-sin-md5-base64url
+  kind: leak
+  category: hashed
+  vendor: adpixel
+  dataType: sin
+  transport: sendBeacon
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: digits_only
+    - op: md5
+      args: { render: base64url, padding: false }
+    - op: json
+      args:
+        path: ud.ext_id
+  expected: finding
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: Unpadded base64url MD5 of the SIN digits used as an external id.
+
+- id: hold-analytics-postal-json-in-query-base64
+  kind: leak
+  category: embedded-base64
+  vendor: analytics
+  dataType: postal
+  transport: fetch
+  bodyType: none
+  part: query
+  partKey: p
+  transform:
+    - op: json
+      args:
+        path: geo.postal
+        extra: { ev: pageview }
+    - op: base64
+  expected: finding
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Postal code as typed inside base64 JSON in a query value.
+
+- id: hold-sessionreplay-sin-dashed-arraybuffer
+  kind: leak
+  category: body-type
+  vendor: sessionreplay
+  dataType: sin
+  transport: fetch
+  bodyType: arraybuffer
+  part: body
+  partKey: ""
+  transform:
+    - op: digits_only
+    - op: group
+      args: { sizes: [3, 3, 3], separator: "-" }
+    - op: hex
+    - op: json
+      args:
+        path: m.v
+  expected: finding
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: Hex of the dashed SIN inside JSON, posted as an ArrayBuffer.
+
+- id: hold-errorreporter-name-solidus-escape
+  kind: leak
+  category: escaping
+  vendor: errorreporter
+  dataType: name
+  transport: sendBeacon
+  bodyType: blob
+  part: body
+  partKey: ""
+  transform:
+    - op: name_part
+      args: { part: last }
+    - op: prefix
+      args: { text: "/profile/" }
+    - op: json
+      args:
+        path: request.url
+    - op: json_escape
+      args: { style: solidus }
+  expected: finding
+  expectedHost: errors.bugtrail.localhost
+  source: invented
+  note: Last name in a URL path inside error JSON written with escaped solidus.
+
+- id: hold-control-adpixel-decoy-phone-hash
+  kind: control
+  category: control
+  vendor: adpixel
+  dataType: phone
+  transport: image
+  bodyType: none
+  part: query
+  partKey: "ud[ph]"
+  transform:
+    - op: decoy
+    - op: digits_only
+    - op: prefix
+      args: { text: "1" }
+    - op: sha256
+      args: { render: hex }
+  expected: none
+  expectedHost: pixel.adco.localhost
+  source: invented
+  note: SHA-256 of a different phone number.
+
+- id: hold-control-analytics-postal-one-char
+  kind: control
+  category: control
+  vendor: analytics
+  dataType: postal
+  transport: sendBeacon
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: uppercase
+    - op: slice
+      args: { start: 0, end: 1 }
+    - op: json
+      args:
+        path: region
+  expected: none
+  expectedHost: analytics.metricly.localhost
+  source: invented
+  note: Only the first letter of the postal code.
+
+- id: hold-control-aichat-redacted-phone
+  kind: control
+  category: control
+  vendor: aichat
+  dataType: phone
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: redact
+    - op: prefix
+      args: { text: "Call me at " }
+    - op: chat
+      args: { role: user }
+  expected: none
+  expectedHost: chat.helpbot.localhost
+  source: invented
+  note: The chat widget redacts the phone before sending the user message.
+
+- id: hold-control-firstparty-name-allowed
+  kind: control
+  category: control
+  vendor: firstparty
+  dataType: name
+  transport: xhr
+  bodyType: formdata
+  part: body
+  partKey: first_name
+  transform:
+    - op: name_part
+      args: { part: first }
+  expected: none
+  expectedHost: api.prequal.localhost
+  source: invented
+  note: First name posted to the first-party API, which is allowed.
+
+- id: hold-control-sessionreplay-random-digits
+  kind: control
+  category: control
+  vendor: sessionreplay
+  dataType: sin
+  transport: fetch
+  bodyType: string
+  part: body
+  partKey: ""
+  transform:
+    - op: random
+      args: { alphabet: digits, length: 9 }
+    - op: json
+      args:
+        path: events.id
+  expected: none
+  expectedHost: replay.sessioncam.localhost
+  source: invented
+  note: A random nine-digit event id that is not the SIN.
