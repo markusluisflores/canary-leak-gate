@@ -1,0 +1,140 @@
+{
+  "holdout_sha256": "1becf8312fcc2b34bc40ccf04f88a531cc8ccbf32d89589db3b7666ce86b7f15",
+  "git_sha": "c70af5d4bb6283c942006a6afb10c4649f0547a7",
+  "run_id": "51495111578",
+  "ci_run_url": "https://github.com/markusluisflores/canary-leak-gate/actions/runs/51495111578",
+  "scored_at": "2026-12-24T02:51:40.346Z",
+  "browser": "chromium 160.0.8195.19",
+  "recall": {
+    "hit": 8,
+    "total": 8
+  },
+  "by_category": {
+    "hashed": {
+      "hit": 2,
+      "total": 2
+    },
+    "encoded": {
+      "hit": 1,
+      "total": 1
+    },
+    "header": {
+      "hit": 1,
+      "total": 1
+    },
+    "ai-prompt": {
+      "hit": 1,
+      "total": 1
+    },
+    "embedded-base64": {
+      "hit": 1,
+      "total": 1
+    },
+    "body-type": {
+      "hit": 1,
+      "total": 1
+    },
+    "escaping": {
+      "hit": 1,
+      "total": 1
+    }
+  },
+  "missed": [],
+  "controls": {
+    "total": 5,
+    "false_positives": []
+  },
+  "entries": [
+    {
+      "id": "hold-analytics-email-sha512-hex-upper",
+      "kind": "leak",
+      "category": "hashed",
+      "data_type": "email",
+      "actual": "finding"
+    },
+    {
+      "id": "hold-sessionreplay-name-base64-unpadded-query",
+      "kind": "leak",
+      "category": "encoded",
+      "data_type": "name",
+      "actual": "finding"
+    },
+    {
+      "id": "hold-errorreporter-phone-header-plain",
+      "kind": "leak",
+      "category": "header",
+      "data_type": "phone",
+      "actual": "finding"
+    },
+    {
+      "id": "hold-aichat-email-local-part-user",
+      "kind": "leak",
+      "category": "ai-prompt",
+      "data_type": "email",
+      "actual": "finding"
+    },
+    {
+      "id": "hold-adpixel-sin-md5-base64url",
+      "kind": "leak",
+      "category": "hashed",
+      "data_type": "sin",
+      "actual": "finding"
+    },
+    {
+      "id": "hold-analytics-postal-json-in-query-base64",
+      "kind": "leak",
+      "category": "embedded-base64",
+      "data_type": "postal",
+      "actual": "finding"
+    },
+    {
+      "id": "hold-sessionreplay-sin-dashed-arraybuffer",
+      "kind": "leak",
+      "category": "body-type",
+      "data_type": "sin",
+      "actual": "finding"
+    },
+    {
+      "id": "hold-errorreporter-name-solidus-escape",
+      "kind": "leak",
+      "category": "escaping",
+      "data_type": "name",
+      "actual": "finding"
+    },
+    {
+      "id": "hold-control-adpixel-decoy-phone-hash",
+      "kind": "control",
+      "category": "control",
+      "data_type": "phone",
+      "actual": "none"
+    },
+    {
+      "id": "hold-control-analytics-postal-one-char",
+      "kind": "control",
+      "category": "control",
+      "data_type": "postal",
+      "actual": "none"
+    },
+    {
+      "id": "hold-control-aichat-redacted-phone",
+      "kind": "control",
+      "category": "control",
+      "data_type": "phone",
+      "actual": "none"
+    },
+    {
+      "id": "hold-control-firstparty-name-allowed",
+      "kind": "control",
+      "category": "control",
+      "data_type": "name",
+      "actual": "none"
+    },
+    {
+      "id": "hold-control-sessionreplay-random-digits",
+      "kind": "control",
+      "category": "control",
+      "data_type": "sin",
+      "actual": "none"
+    }
+  ]
+}
