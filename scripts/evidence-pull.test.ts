@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { pullEvidence, type Run } from './evidence-pull';
+import { pullEvidence, pullHoldout, type Run } from './evidence-pull';
 
 const findings = (over: Record<string, unknown> = {}) => ({
   schema_version: '1',
@@ -119,5 +119,42 @@ describe('evidence-pull', () => {
     refused('11', { ...good['11']!, workflowName: 'Catalogue' }, /workflow Catalogue/);
     refused('22', { ...good['22']!, workflowName: 'CI' }, /workflow CI/);
     refused('33', { ...good['33']!, workflowName: 'Gate' }, /workflow Gate/);
+  });
+});
+
+describe('evidence-pull --holdout', () => {
+  const sha = 'a'.repeat(64);
+  const result = { run_id: '44', git_sha: 'abc', holdout_sha256: sha };
+  const good = run(4, 'success', 'Hold-out', result);
+  const pullHeld = (held: Run) => {
+    mkdirSync(join(root, 'catalogue'), { recursive: true });
+    writeFileSync(join(root, 'catalogue', 'holdout.sha256'), `${sha}\n`);
+    pullHoldout('44', { root, fetchRun: () => held });
+  };
+
+  it('copies the result into the site data', () => {
+    pullHeld(good);
+    expect(data('holdout-result.json')).toEqual(result);
+  });
+
+  it('refuses to overwrite a recorded result', () => {
+    pullHeld(good);
+    expect(() => pullHeld(run(5, 'success', 'Hold-out', { ...result, more: 1 }))).toThrow(
+      /never overwritten/,
+    );
+    expect(data('holdout-result.json')).toEqual(result);
+  });
+
+  it('rejects a run that is not the hold-out run it names', () => {
+    const bad: [Run, RegExp][] = [
+      [{ ...good, workflowName: 'Gate' }, /workflow Gate/],
+      [{ ...good, conclusion: 'failure' }, /failure/],
+      [{ ...good, findings: { ...result, run_id: '45' } }, /run_id 45/],
+      [{ ...good, findings: { ...result, git_sha: 'def' } }, /git_sha def/],
+      [{ ...good, findings: { ...result, holdout_sha256: 'b'.repeat(64) } }, /hash/],
+      [{ ...good, findings: null }, /run_id/],
+    ];
+    for (const [held, message] of bad) expect(() => pullHeld(held)).toThrow(message);
+    expect(existsSync(join(root, 'apps'))).toBe(false);
   });
 });

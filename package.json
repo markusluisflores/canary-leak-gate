@@ -19,7 +19,8 @@
     "build": "npm run build --workspaces --if-present",
     "prepare": "husky",
     "catalogue:validate": "tsx scripts/validate-catalogue.ts",
-    "catalogue:order": "tsx scripts/check-catalogue-order.ts"
+    "catalogue:order": "tsx scripts/check-catalogue-order.ts",
+    "holdout": "tsx scripts/verify-holdout.ts"
   },
   "lint-staged": {
     "*.{ts,tsx,mjs,js}": [
