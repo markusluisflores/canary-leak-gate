@@ -68,7 +68,7 @@ synthetic-monitoring scripts. Here a canary is a planted fake value.
   navigation (the fake vendor received 10 of 10, capture saw 0 of 10; a declared blind spot),
   requests from a `SharedWorker`, the contents of a disk-picked file inside `FormData`,
   `fetchLater()` with capture on, and WebSocket
-  frames, headers and cookies. A WebSocket's connection URL is scanned.
+  frames, headers and cookies. A WebSocket's connection URL is scanned,\n except a `SharedWorker`'s.
 - **Service workers** are blocked, so their traffic is not tested.
 - **Dedicated Web Worker** requests are seen, so that declared blind spot reads "caught although declared",
   not missed.
