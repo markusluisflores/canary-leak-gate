@@ -5,9 +5,10 @@ playwright-report/
 test-results/
 catalogue-results/
 gate-results/
+holdout-results/
 .env
 .env.*
 *.log
-# sealed hold-out lives OUTSIDE the repo until the reveal; never commit it early
+# the sealed hold-out is committed once, unchanged, as catalogue/holdout.yml
 holdout-sealed*
 .claude/settings.local.json
