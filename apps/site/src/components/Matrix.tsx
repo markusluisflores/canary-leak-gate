@@ -5,7 +5,11 @@ import { Icon } from './Icon';
 
 export type Cell = { host: string; type: DataType };
 
-type Props = { run: FindingsJson; selected: Cell | null; onSelect: (cell: Cell) => void };
+type Props = {
+  run: FindingsJson;
+  selected: Cell | null;
+  onSelect: (cell: Cell, byPointer: boolean) => void;
+};
 
 /** A long host name may break after its dots. */
 const breakable = (host: string) =>
@@ -55,7 +59,8 @@ export function Matrix({ run, selected, onSelect }: Props) {
                         aria-label={`${typeLabel(type)} to ${host} (${category}): ${word}`}
                         aria-pressed={selected?.host === host && selected.type === type}
                         aria-controls="inspector"
-                        onClick={() => onSelect({ host, type })}
+                        // A click from the keyboard has a detail of 0.
+                        onClick={(event) => onSelect({ host, type }, event.detail > 0)}
                       >
                         <Icon name={verdict} />
                         {word}

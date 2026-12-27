@@ -101,6 +101,11 @@ test('clicking the ad-pixel email cell opens the inspector with the chain steps'
   await expect(inspector(page)).toContainText('pixel.adco.localhost');
   await expect(inspector(page)).toContainText('application/json');
   await expect(inspector(page).locator('mark').first()).toHaveText(digest);
+
+  // Toggling the run keeps the selection and shows the other run's evidence for it.
+  await page.getByRole('button', { name: 'Green run' }).click();
+  await expect(cell(page, 'email', 'pixel.adco.localhost')).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector(page)).toContainText('No planted email was found');
 });
 
 test('a prompt finding shows its message index and role', async ({ page }) => {
@@ -190,11 +195,22 @@ test('a fragment changed after load scrolls to its section', async ({ page }) =>
 test('on a narrow screen picking a cell brings the inspector into view', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const picked = cell(page, 'email', 'pixel.adco.localhost');
-  await picked.focus();
-  await page.keyboard.press('Enter');
+  await picked.click();
   await expect(inspector(page).getByRole('heading').first()).toBeInViewport({ ratio: 1 });
   await expect(picked).toBeFocused();
 });
+
+for (const key of ['Enter', 'Space']) {
+  test(`on a narrow screen ${key} leaves the focused cell in view`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const picked = cell(page, 'email', 'pixel.adco.localhost');
+    await picked.focus();
+    await page.keyboard.press(key);
+    await expect(inspector(page).getByRole('article').first()).toBeAttached();
+    await expect(picked).toBeInViewport({ ratio: 1 });
+    await expect(picked).toBeFocused();
+  });
+}
 
 test('at 1366x650 the banner fits and picking a cell does not scroll', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 650 });

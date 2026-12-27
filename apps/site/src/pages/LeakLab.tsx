@@ -33,7 +33,7 @@ function CellDetail({ run, cell }: { run: FindingsJson; cell: Cell }) {
 
 export function LeakLab() {
   const [name, setName] = useState<'red' | 'green'>('red');
-  const [selected, setSelected] = useState<Cell | null>(null);
+  const [selected, setSelected] = useState<(Cell & { byPointer: boolean }) | null>(null);
   const run = runs[name];
   const count = selected ? findingsAt(run, selected.host, selected.type).length : 0;
 
@@ -42,10 +42,11 @@ export function LeakLab() {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }, []);
 
-  // In one column the inspector is below the matrix, out of sight of the cell just picked.
+  // In one column the inspector is below the matrix, out of sight of the cell just picked. A keyboard
+  // selection does not scroll: that would take the focused cell out of view.
   useEffect(() => {
     // The same width as the two-column rule in theme.css.
-    if (selected && !matchMedia('(min-width: 68rem)').matches) {
+    if (selected?.byPointer && !matchMedia('(min-width: 68rem)').matches) {
       document.getElementById('inspector')!.scrollIntoView({ block: 'nearest' });
     }
   }, [selected]);
@@ -57,7 +58,11 @@ export function LeakLab() {
           `${typeLabel(selected.type)} to ${selected.host}: ${count} ${count === 1 ? 'finding' : 'findings'}`}
       </p>
       <div className="lab">
-        <Matrix run={run} selected={selected} onSelect={setSelected} />
+        <Matrix
+          run={run}
+          selected={selected}
+          onSelect={(cell, byPointer) => setSelected({ ...cell, byPointer })}
+        />
         <section id="inspector" className="inspector" aria-label="Inspector">
           {selected ? (
             <CellDetail run={run} cell={selected} />
