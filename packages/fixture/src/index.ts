@@ -97,7 +97,7 @@ export type Finished = {
   received: Received[];
   /** The sink's `x-demo-dropped`, read before the sink is reset. */
   dropped: number;
-  /** Requests to hosts that are not loopback; they were blocked. */
+  /** URLs to hosts that are not loopback; not every one was blocked (see capture.ts). */
   external: string[];
 };
 

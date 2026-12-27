@@ -11,7 +11,7 @@ export interface BodyCapture {
   attach(context: BrowserContext): Promise<void>;
   /** Every request seen so far, with its body, once pending reads have settled. */
   stop(): Promise<RequestRecord[]>;
-  /** URLs of requests to hosts that are not loopback; they were blocked and never sent. */
+  /** URLs to hosts that are not loopback: requests capture aborts, and others it can only report. */
   external(): string[];
 }
 
