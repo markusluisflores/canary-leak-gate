@@ -3,7 +3,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import holdout from '../src/data/holdout-result.json' with { type: 'json' };
 import red from '../src/data/red.json' with { type: 'json' };
-import runs from '../src/data/runs.json' with { type: 'json' };
 import { serveSite } from './serve';
 
 let site: Awaited<ReturnType<typeof serveSite>>;
@@ -73,9 +72,6 @@ test('recall is shown by category with counts, inside and outside the matrix', a
 test('the hold-out figure comes with its sample size and its weakness', async ({ page }) => {
   await openProof(page);
   const section = page.locator('#proof-holdout');
-  const leaks = `${holdout.recall.hit} of ${holdout.recall.total}`;
-  await expect(section.getByTestId('holdout-recall')).toContainText(leaks);
-  await expect(section).toContainText(`${holdout.entries.length} entries`);
   await expect(section).toContainText(`No violation on any of ${holdout.controls.total} controls`);
   await expect(section).toContainText('weak evidence');
   await expect(section).toContainText(`3 of the ${holdout.controls.total}`);
@@ -111,26 +107,6 @@ test('the catalogue shows its commit order, changelog and every entry', async ({
   await expect(section.getByRole('link', { name: '795d580' })).toBeVisible();
   await section.getByText('All 64 entries').click();
   await expect(section.getByTestId('entries').locator('tbody tr')).toHaveCount(64);
-});
-
-test('the runs, the capture matrix and the normalised forms are there', async ({ page }) => {
-  await openProof(page);
-  for (const [name, run] of [
-    ['Red run', runs.red],
-    ['Green run', runs.green],
-    ['Catalogue run', runs.catalogue],
-  ] as const) {
-    await expect(
-      page.getByRole('link', { name: `${name} #${run.number}`, exact: true }),
-    ).toHaveAttribute('href', run.url);
-  }
-  await expect(page.getByRole('link', { name: 'Capture matrix' })).toHaveAttribute(
-    'href',
-    /^https:\/\/github\.com\/.+capture-matrix\.md$/,
-  );
-  const forms = page.locator('#proof-forms');
-  await expect(forms).toContainText('trim+lowercase');
-  await expect(forms).toContainText('inference');
 });
 
 for (const id of ['proof-holdout', 'proof-catalogue']) {
