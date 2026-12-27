@@ -102,6 +102,12 @@ for (const [list, declare] of [
   }
 }
 
+test('Proof says the Canadian postal form is an inference', async ({ page }) => {
+  await page.goto(site.url);
+  await proof(page).click();
+  await expect(page.locator('#proof-forms')).toContainText('inference');
+});
+
 test('external links return non-error status', async ({ page, request }) => {
   test.skip(!process.env.CHECK_LINKS, 'Run by the scheduled Links workflow, not on pull requests.');
   test.setTimeout(180_000);
