@@ -1,4 +1,3 @@
-import type { FindingsJson } from '@canary-leak-gate/core';
 import {
   chainSteps,
   contentType,
@@ -6,10 +5,11 @@ import {
   promptPlace,
   requestOf,
   sentText,
+  type Evidence,
   type Finding,
 } from '../evidence';
 
-export function Inspector({ run, finding }: { run: FindingsJson; finding: Finding }) {
+export function Inspector({ run, finding }: { run: Evidence; finding: Finding }) {
   const request = requestOf(run, finding);
   const text = sentText(request, finding);
   return (

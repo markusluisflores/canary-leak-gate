@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { scan, type Canary, type RequestRecord } from '../src/index';
+import noiseConfig from './noise.config.json' with { type: 'json' };
 
 // Seed 4.3: random requests, scanned for canaries that were never planted in any of them.
 const SEED = Number(process.env.SEED ?? 20261214);
-const REQUESTS = 10_000;
+// The site's Proof screen reads the same number.
+const REQUESTS: number = noiseConfig.requests;
 
 /** mulberry32: a small seeded generator, so that a failure can be run again. */
 function generator(seed: number) {

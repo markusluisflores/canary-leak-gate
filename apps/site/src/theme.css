@@ -86,6 +86,37 @@ summary {
   min-height: 44px;
 }
 
+.site {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 0.25rem 1rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+nav {
+  display: flex;
+  gap: 1rem;
+}
+
+nav a {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+nav a[aria-current] {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 3px solid var(--accent);
+}
+
 .banner {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -101,6 +132,7 @@ summary {
 }
 
 .toggle {
+  grid-column: 1 / -1;
   justify-self: end;
   display: flex;
 }
@@ -181,8 +213,8 @@ tbody th {
 }
 
 /* The row labels stay put when the table scrolls sideways; the shadow covers the padding. */
-tbody th,
-thead td {
+.matrix tbody th,
+.matrix thead td {
   position: sticky;
   left: 0;
   z-index: 1;
@@ -249,8 +281,7 @@ td {
   white-space: nowrap;
 }
 
-.inspector,
-.policy {
+.panel {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -258,7 +289,8 @@ td {
   min-width: 0;
 }
 
-.policy {
+.policy,
+.paste {
   margin-top: 1.5rem;
 }
 
@@ -318,6 +350,171 @@ li {
 
 li span {
   display: block;
+}
+
+/* Try the detector */
+.paste dl {
+  display: block;
+  margin: 0.75rem 0;
+}
+
+.paste dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.paste label {
+  display: block;
+  font-weight: 700;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  margin: 0.35rem 0 0.75rem;
+  padding: 0.6rem;
+  font: 0.85rem/1.5 var(--mono);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  resize: vertical;
+}
+
+.paste button {
+  padding: 0 1.5rem;
+  margin-bottom: 0.75rem;
+  background: var(--text);
+  color: var(--bg);
+  border: 1px solid var(--text);
+  border-radius: 4px;
+}
+
+.finding-title {
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+/* Proof: a lab ledger. */
+.proof {
+  max-width: 60rem;
+  overflow-wrap: anywhere;
+}
+
+.proof section {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--text);
+}
+
+.proof p,
+.proof ul {
+  margin: 0 0 0.75rem;
+  max-width: 70ch;
+}
+
+.proof code {
+  font-size: 0.8rem;
+}
+
+.proof dl {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.proof dl div {
+  margin-bottom: 0.5rem;
+}
+
+.proof table {
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.proof th,
+.proof td {
+  padding: 0.35rem 0.5rem 0.35rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+caption {
+  text-align: left;
+  color: var(--muted);
+}
+
+/* The wide table of entries scrolls inside its own box, with words kept whole. */
+.proof .scroll table {
+  min-width: 38rem;
+  overflow-wrap: normal;
+}
+
+.proof .scroll code {
+  overflow-wrap: normal;
+}
+
+.proof .changes li {
+  margin-bottom: 0.75rem;
+}
+
+.proof .scroll {
+  max-height: 32rem;
+  overflow: auto;
+  margin-bottom: 0.75rem;
+}
+
+.scoreboard tbody tr:first-child {
+  font-weight: 700;
+  border-top: 2px solid var(--muted);
+}
+
+.scoreboard .count {
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+.scoreboard th {
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+
+.scoreboard tbody tr:not(:first-child) th {
+  font-weight: 400;
+  padding-left: 1rem;
+}
+
+.figure {
+  font: 700 1.2rem var(--mono);
+}
+
+.tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.tally > span {
+  display: flex;
+  padding: 2px;
+  border: 1px solid currentColor;
+  font-size: 0.75rem;
+}
+
+.mark-found {
+  background: var(--highlight);
+  color: var(--text);
+}
+
+.mark-missed {
+  color: var(--fail);
+  border-style: dashed !important;
+}
+
+td .fail,
+td.fail {
+  color: var(--fail);
 }
 
 @media (max-width: 40rem) {

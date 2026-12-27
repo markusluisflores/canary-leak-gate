@@ -4,6 +4,7 @@ import policy from '../../../../privacy.policy.yml?raw';
 import { Banner } from '../components/Banner';
 import { Inspector } from '../components/Inspector';
 import { Matrix, type Cell } from '../components/Matrix';
+import { PasteBox } from '../components/PasteBox';
 import { loadRuns, runNumber } from '../data/load';
 import { findingsAt, requestsTo, typeLabel } from '../evidence';
 
@@ -37,11 +38,6 @@ export function LeakLab() {
   const run = runs[name];
   const count = selected ? findingsAt(run, selected.host, selected.type).length : 0;
 
-  // The browser looks for the fragment before React has rendered the section it names.
-  useEffect(() => {
-    document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }, []);
-
   // In one column the inspector is below the matrix, out of sight of the cell just picked. A keyboard
   // selection does not scroll: that would take the focused cell out of view.
   useEffect(() => {
@@ -63,7 +59,7 @@ export function LeakLab() {
           selected={selected}
           onSelect={(cell, byPointer) => setSelected({ ...cell, byPointer })}
         />
-        <section id="inspector" className="inspector" aria-label="Inspector">
+        <section id="inspector" className="panel inspector" aria-label="Inspector">
           {selected ? (
             <CellDetail run={run} cell={selected} />
           ) : (
@@ -71,7 +67,8 @@ export function LeakLab() {
           )}
         </section>
       </div>
-      <section id="policy" className="policy" aria-label="Policy">
+      <PasteBox canaries={run.canaries} />
+      <section id="policy" className="panel policy" aria-label="Policy">
         <details>
           <summary>The policy both runs were judged by: privacy.policy.yml</summary>
           <pre tabIndex={0}>{policy}</pre>
