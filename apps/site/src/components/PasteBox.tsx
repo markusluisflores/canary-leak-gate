@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import policyText from '../../../../privacy.policy.yml?raw';
 import { typeLabel } from '../evidence';
 import { scanPasted, type Scanned } from '../paste/scan';
+import { Icon } from './Icon';
 import { Inspector } from './Inspector';
 
 const policy = loadPolicy(policyText);
@@ -18,16 +19,21 @@ function summary(result: Scanned): string {
     return `FAIL: ${count(denied, 'finding')}. The policy does not allow ${host} to receive ${denied === 1 ? 'it' : 'them'}.`;
   }
   if (allowed > 0) {
-    return `No violation: ${count(allowed, 'planted value')} found, and the policy allows ${host} to receive ${allowed === 1 ? 'it' : 'them'}.`;
+    return `PASS: No violation. ${count(allowed, 'planted value')} found, and the policy allows ${host} to receive ${allowed === 1 ? 'it' : 'them'}.`;
   }
-  return `No planted value was found in this request to ${host}.`;
+  return `PASS: No planted value was found in this request to ${host}.`;
 }
 
 function Results({ result }: { result: Scanned | null }) {
   const findings = result?.ok ? result.run.findings : [];
+  // An error is not a verdict.
+  const verdict = result?.ok ? (findings.length > 0 ? 'fail' : 'pass') : null;
   return (
     <div data-testid="paste-results">
-      <p role="status">{result && summary(result)}</p>
+      <p role="status" className={verdict ? `verdict ${verdict}` : undefined}>
+        {verdict && <Icon name={verdict} />}
+        {result && <span>{summary(result)}</span>}
+      </p>
       {result?.ok &&
         findings.slice(0, SHOWN).map((finding, i) => (
           <div key={i} className="finding">

@@ -107,6 +107,13 @@ describe('parseRequestText', () => {
     expect(error(text)).not.toBe('');
   });
 
+  it('refuses more than 500 header lines, past which scanning takes seconds', () => {
+    const message = (n: number) =>
+      `GET http://a.localhost/ HTTP/1.1\n${Array.from({ length: n }, (_, i) => `h${i}: v`).join('\n')}`;
+    expect(Object.keys(parsed(message(500)).headers)).toHaveLength(500);
+    expect(error(message(501))).toMatch(/500 header/);
+  });
+
   it('refuses text over 1 MiB, the size at which the gate fails a body', () => {
     expect(error(`${HEAD}${'é'.repeat(MAX_BODY_BYTES / 2)}`)).toMatch(/1 MiB/);
   });

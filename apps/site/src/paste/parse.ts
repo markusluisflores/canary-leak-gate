@@ -7,6 +7,8 @@ const EXPECTED =
 const REQUEST_LINE = /^[A-Z]+ (\S+)(?: HTTP\/\d(?:\.\d)?)?$/;
 const HEADER = /^([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*(.*?)[ \t]*$/;
 const ABSOLUTE = /^https?:\/\//i;
+// The detector's scan time grows with the square of the header count. No real request has this many.
+const MAX_HEADER_LINES = 500;
 
 const refuse = (error: string): Parsed => ({ ok: false, error });
 
@@ -23,6 +25,9 @@ function hostOf(url: string): string | undefined {
 
 /** Header names as first written; a repeated one is joined as HTTP joins it. */
 function readHeaders(lines: string[]): Record<string, string> | string {
+  if (lines.length > MAX_HEADER_LINES) {
+    return `More than ${MAX_HEADER_LINES} header lines, which would take too long to scan here. Paste fewer.`;
+  }
   const headers = new Map<string, [name: string, value: string]>();
   for (const [index, line] of lines.entries()) {
     const [, name, value = ''] = HEADER.exec(line) ?? [];

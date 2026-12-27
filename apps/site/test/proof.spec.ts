@@ -207,14 +207,23 @@ test('the paste box finds in the browser what Node finds (AC18)', async ({ page 
 test('the paste box says what happened when there is nothing to show', async ({ page }) => {
   await scanButton(page).click();
   await expect(results(page)).toContainText('raw HTTP request');
+  // An error is not a verdict, so it has no icon; a verdict has an icon and a word.
+  const verdict = results(page).getByRole('status');
+  await expect(verdict.locator('svg')).toHaveCount(0);
   await box(page).fill('http://pixel.adco.localhost/c?v=1');
   await scanButton(page).click();
-  await expect(results(page)).toContainText('No planted value was found');
+  await expect(verdict).toContainText('PASS: No planted value was found');
+  await expect(verdict.locator('svg[data-icon="pass"]')).toBeVisible();
   const email = red.canaries.find((c) => c.type === 'email')!.value;
   await box(page).fill(`http://api.prequal.localhost/?e=${email}`);
   await scanButton(page).click();
-  await expect(results(page)).toContainText('allows');
+  await expect(verdict).toContainText('PASS: No violation');
+  await expect(verdict.locator('svg[data-icon="pass"]')).toBeVisible();
   await expect(results(page).getByRole('article')).toHaveCount(0);
+  await box(page).fill(`http://pixel.adco.localhost/?e=${email}`);
+  await scanButton(page).click();
+  await expect(verdict).toContainText('FAIL: 1 finding');
+  await expect(verdict.locator('svg[data-icon="fail"]')).toBeVisible();
 });
 
 test('the paste box survives a large binary body', async ({ page }) => {

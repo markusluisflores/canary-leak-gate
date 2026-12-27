@@ -391,6 +391,17 @@ textarea {
   border-radius: 4px;
 }
 
+.verdict {
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+  font-weight: 700;
+}
+
+.verdict svg {
+  flex: none;
+}
+
 .finding-title {
   font-weight: 700;
   margin-bottom: 0.5rem;
