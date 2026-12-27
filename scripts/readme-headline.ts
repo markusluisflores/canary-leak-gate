@@ -57,10 +57,9 @@ export function resultsBlock(): string {
       `${outside.hit} of ${outside.total} outside it.**`,
     `**Sealed hold-out, scored once: ${holdout.recall.hit} of ${holdout.recall.total} leaks found.**`,
     '',
-    '| Category (inside the matrix) | Leaks found |',
-    '| --- | --- |',
-    ...board.inMatrix.map((c) => `| ${c.category} | ${c.hit} of ${c.total} |`),
-    '',
+    `- **Inside the matrix, by category:** ${board.inMatrix
+      .map((c) => `${c.category} ${c.hit} of ${c.total}`)
+      .join(', ')}.`,
     `- **Hold-out:** ${holdout.entries.length} entries (${holdout.recall.total} leaks and ` +
       `${holdout.controls.total} controls), scored ${holdout.scored_at.slice(0, 10)}, violations on ` +
       `${holdout.controls.false_positives.length} of the controls. A small sample: no category has ` +

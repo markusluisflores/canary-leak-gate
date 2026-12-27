@@ -4,7 +4,8 @@ A Playwright fixture and CI gate that plants fake personal data (email, phone, S
 postal code, name) in an end-to-end flow and fails the run if any of it reaches a host that
 [`privacy.policy.yml`](privacy.policy.yml) does not allow, including hashed or encoded. It runs
 against a bundled demo lender and five fake vendors; it is not a package you can install into
-another app.
+another app. Capture was measured before it was built: see the
+[capture matrix](docs/spikes/capture-matrix.md).
 
 **[Evidence site](https://markusluisflores.github.io/canary-leak-gate/)** ·
 [red CI run](https://github.com/markusluisflores/canary-leak-gate/actions/runs/51232104986)
@@ -18,19 +19,7 @@ another app.
 **29 of 29 seeded leaks inside the encoding matrix were found, and 0 of 6 outside it.**
 **Sealed hold-out, scored once: 8 of 8 leaks found.**
 
-| Category (inside the matrix) | Leaks found |
-| --- | --- |
-| ai-prompt | 2 of 2 |
-| body-type | 2 of 2 |
-| embedded-base64 | 1 of 1 |
-| encoded | 5 of 5 |
-| escaping | 2 of 2 |
-| hashed | 4 of 4 |
-| header | 2 of 2 |
-| plain | 3 of 3 |
-| structure | 3 of 3 |
-| vendor-shape | 5 of 5 |
-
+- **Inside the matrix, by category:** ai-prompt 2 of 2, body-type 2 of 2, embedded-base64 1 of 1, encoded 5 of 5, escaping 2 of 2, hashed 4 of 4, header 2 of 2, plain 3 of 3, structure 3 of 3, vendor-shape 5 of 5.
 - **Hold-out:** 13 entries (8 leaks and 5 controls), scored 2026-12-24, violations on 0 of the controls. A small sample: no category has more than 2 leaks, so it is not evidence that a category is covered.
 - **Controls:** violations on 0 of 16 in the catalogue run. Weak evidence: 9 of them could hardly fail.
 - **Declared blind spots (12):** 8 missed as declared, 3 not exercised, 1 caught although declared.
@@ -53,6 +42,31 @@ The last command installs Playwright's Chromium if it is missing and runs the ga
 flow with no leak turned on, so it passes. To see it fail, put
 `["leak-adpixel-google-hashed-email"]` in `canary-leak-gate\gate-leaks.json` and run the last
 command again.
+
+## Prior art
+
+The matching method is not new: chained decoding and hashing of planted values comes from
+Englehardt et al. (2018) and Leaky Forms (2022, `LeakDetector.py`), which cover more encodings.
+[Blacklight](https://themarkup.org/blacklight),
+[TrackHAR](https://github.com/tweaselORG/TrackHAR) and
+[playwright-privacy-guard](https://github.com/leonkrix/playwright-privacy-guard) each did parts of
+this first. See [related tools](docs/related-tools.md) for the one-line difference with each.
+
+The name has nothing to do with AWS CloudWatch Synthetics "canaries", which are scheduled
+synthetic-monitoring scripts. Here a canary is a planted fake value.
+
+## Limits
+
+- **Browser-side only.** Server-side forwarding is invisible to it. Canada's Privacy Commissioner
+  [found in 2023](https://www.priv.gc.ca/en/opc-actions-and-decisions/investigations/investigations-into-businesses/2023/pipeda-2023-001/)
+  that Home Depot had sent hashed email addresses to Meta server to server; this gate would not
+  have seen that.
+- It finds the values it planted, not any personal data, and only in the flows a test runs.
+- Some sends are not seen (as a page is left, `SharedWorker`, `fetchLater()`, WebSocket frames) and
+  some bytes are not read (compressed bodies, a hash of a hash, host names).
+
+Not legal advice, and not a compliance certificate. [The full list of limits](docs/limits.md) has
+what was measured.
 
 ## The gate and the capture matrix
 
@@ -79,37 +93,6 @@ flowchart LR
 
 In this repository the `gate` and `catalogue` workflows run on pull requests but are not required
 checks.
-
-## Prior art
-
-The matching method is not new: chained decoding and hashing of planted values comes from
-Englehardt et al. (2018) and Leaky Forms (2022, `LeakDetector.py`), which cover more encodings.
-[Blacklight](https://themarkup.org/blacklight),
-[TrackHAR](https://github.com/tweaselORG/TrackHAR) and
-[playwright-privacy-guard](https://github.com/leonkrix/playwright-privacy-guard) each did parts of
-this first. See [related tools](docs/related-tools.md) for the one-line difference with each.
-
-The name has nothing to do with AWS CloudWatch Synthetics "canaries", which are scheduled
-synthetic-monitoring scripts. Here a canary is a planted fake value.
-
-## Limits
-
-The main ones ([the full list](docs/limits.md)):
-
-- **Browser-side only.** Server-side forwarding is invisible to it. Canada's Privacy Commissioner
-  found in 2023 that Home Depot had sent hashed email addresses to Meta server to server
-  ([PIPEDA-2023-001](https://www.priv.gc.ca/en/opc-actions-and-decisions/investigations/investigations-into-businesses/2023/pipeda-2023-001/));
-  this gate would not have seen that.
-- It finds the values it planted, not any personal data, and only in the flows a test runs.
-- Not seen: sends from `pagehide` or `visibilitychange` as a page is left, `SharedWorker`
-  requests, a disk-picked file inside `FormData`, `fetchLater()` and WebSocket frames. Service
-  workers are blocked. Web Worker requests are seen.
-- Not read: compressed bodies, a hash of a hash or of a whole payload, more than three layers,
-  host names and header names.
-- A request body over 1 MiB fails the run with exit 3.
-- With capture on, Chromium can send a request that a failed CORS preflight would have stopped.
-
-Not legal advice, and not a compliance certificate.
 
 ## Contributing and licence
 
