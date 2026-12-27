@@ -425,6 +425,11 @@ textarea {
   max-width: 70ch;
 }
 
+/* Tool names break between words, not inside them. */
+#proof-related th {
+  overflow-wrap: normal;
+}
+
 .proof code {
   font-size: 0.8rem;
 }

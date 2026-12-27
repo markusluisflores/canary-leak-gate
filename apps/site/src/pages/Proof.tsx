@@ -1,4 +1,6 @@
 import { FORM_NAMES, type DataType } from '@canary-leak-gate/core';
+import limitsDoc from '../../../../docs/limits.md?raw';
+import relatedDoc from '../../../../docs/related-tools.md?raw';
 import noise from '../../../../packages/core/test/noise.config.json';
 import { GitHubLink } from '../components/GitHubLink';
 import { Icon } from '../components/Icon';
@@ -7,7 +9,15 @@ import { changelog, entries } from '../data/entries';
 import { loadHoldout, loadRuns, runNumber, runUrl } from '../data/load';
 import order from '../data/order.json';
 import { DATA_TYPES, typeLabel } from '../evidence';
-import { changelogRows, scoreboard, total, weakControls, type Row } from '../proof';
+import {
+  changelogRows,
+  relatedTools,
+  scoreboard,
+  shortLimits,
+  total,
+  weakControls,
+  type Row,
+} from '../proof';
 
 const REPO = 'https://github.com/markusluisflores/canary-leak-gate';
 
@@ -17,6 +27,8 @@ const holdout = loadHoldout();
 const inside = total(board.inMatrix);
 const outside = total(board.outOfMatrix);
 const changes = changelogRows(changelog);
+const limits = shortLimits(limitsDoc);
+const tools = relatedTools(relatedDoc);
 const short = (sha: string) => sha.slice(0, 7);
 
 function Holdout() {
@@ -85,7 +97,8 @@ function Catalogue() {
         of <GitHubLink href={`${REPO}/commit/${core}`}>{short(core)}</GitHubLink>, the first commit
         of the detector. The required <code>test</code> check fails if that order is broken.{' '}
         <GitHubLink href={`${REPO}/compare/${first}...${core}`}>Compare the two commits</GitHubLink>
-        .
+        . One entry came later: the blind spot <code>blind-unload-beacon-email</code> was added
+        after the detector, by an author who did not read it.
       </p>
       <h3>Changes to entries since</h3>
       <ul className="changes">
@@ -213,7 +226,8 @@ export function Proof() {
         <p>
           <em>Missed as declared</em>: it reached the vendor and nothing was reported.{' '}
           <em>Not exercised</em>: nothing reached the vendor, so there is no claim either way.{' '}
-          <em>Caught although declared</em>: it was reported after all, and counts in no figure.
+          <em>Caught although declared</em>: it was reported after all, and counts in no recall or
+          false-positive figure.
         </p>
         <table>
           <thead>
@@ -263,6 +277,41 @@ export function Proof() {
         </p>
       </section>
 
+      <section id="proof-limits" aria-labelledby="limits-title">
+        <h2 id="limits-title">What it does not see</h2>
+        <ul>
+          {limits.map((limit) => (
+            <li key={limit}>{limit}</li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="proof-related" aria-labelledby="related-title">
+        <h2 id="related-title">Related tools</h2>
+        <p>
+          Matching planted values through encodings and hashes is published research (Englehardt et
+          al. 2018, Leaky Forms 2022). Leaky Forms&apos; detector covers more encodings than this
+          one. The notes on other tools come from public pages and source code as read on
+          2026-12-11; none was run.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col">Difference</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tools.map(({ tool, difference }) => (
+              <tr key={tool}>
+                <th scope="row">{tool}</th>
+                <td>{difference}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
       <section id="proof-runs" aria-labelledby="runs-title">
         <h2 id="runs-title">Check it yourself</h2>
         <ul>
@@ -285,6 +334,16 @@ export function Proof() {
               Capture matrix
             </GitHubLink>
             : which request bodies Playwright can see, measured.
+          </li>
+          <li>
+            <GitHubLink href={`${REPO}/blob/main/docs/limits.md`}>The limits in full</GitHubLink>:
+            what it misses, and what was measured.
+          </li>
+          <li>
+            <GitHubLink href={`${REPO}/blob/main/docs/related-tools.md`}>
+              Related tools in full
+            </GitHubLink>
+            : with the source of each note.
           </li>
         </ul>
       </section>

@@ -1,12 +1,18 @@
 # Canary Leak Gate
 
-A Playwright fixture that plants unique canary personal data (email, phone, SIN-format number, postal code, name) into end-to-end flows and fails CI if any of it reaches a host that `privacy.policy.yml` does not allow, including hashed or encoded forms of normalised values. The detector is an isomorphic TypeScript core, so the same code powers a static site on GitHub Pages: Leak Lab, Bring your own HAR, and Proof. Portfolio project for full-stack, SDET-to-AI and AI-engineer applications.
+A Playwright fixture that plants unique canary personal data (email, phone, SIN-format number, postal code, name) into the end-to-end flows of a bundled demo app and fails CI if it finds any of it, including hashed or encoded forms of normalised values, in a captured request to a host that `privacy.policy.yml` does not allow. Not every send is captured (`docs/limits.md`). The detector is an isomorphic TypeScript core, so the same code powers a static site on GitHub Pages: Leak Lab (with a paste box) and Proof. Portfolio project for full-stack, SDET-to-AI and AI-engineer applications.
 
 Global workflow rules live in `~/.claude/CLAUDE.md` and apply here automatically.
 
 ## Status
 
-Decided 2026-12-12 (Markus): Canary Run is the pick; project name **Canary Leak Gate** (GitHub `markusluisflores/canary-leak-gate`, public, MIT; the local folder is `C:\ClaudeProjects\canary-leak-gate`, renamed from `canary-run` on 2026-12-12); **weekends do not count** (8 build days, Mon 2026-12-14 to Wed 2026-12-23, freeze Sun 2026-12-27); **Bring-your-own-HAR is out of v1**; the seed review counts as the T2 consult, with the sealed hold-out and recall-by-category headline accepted; front end is **Vite + React + TypeScript**. The design and plan were approved on 2026-12-12. Task 0 (toolchain) is merged; the catalogue is Task 1; there is no detector code yet. Seed: `docs/requirements-seed.md`. `(proposal)`, `(consult)` and `(reviewer)` items in the seed are not settled until Markus approves them.
+Decided 2026-12-12 (Markus): Canary Run is the pick; project name **Canary Leak Gate** (GitHub `markusluisflores/canary-leak-gate`, public, MIT; the local folder is `C:\ClaudeProjects\canary-leak-gate`, renamed from `canary-run` on 2026-12-12); **weekends do not count** (8 build days, Mon 2026-12-14 to Wed 2026-12-23, freeze Sun 2026-12-27); **Bring-your-own-HAR is out of v1**; the seed review counts as the T2 consult, with the sealed hold-out and recall-by-category headline accepted; front end is **Vite + React + TypeScript**. The design and plan were approved on 2026-12-12.
+
+As of 2026-12-26: plan Tasks 0 to 15 are done except Task 15 Step 4. The detector, fixture, demo app, catalogue, gate, sealed hold-out (scored once) and the Leak Lab and Proof site are built; the site is on GitHub Pages. The README, `docs/limits.md` and `docs/related-tools.md` are written; the README results block is generated (`npm run readme:headline`) and tested. Bring-your-own-HAR is not in v1. The fixture runs only against the bundled demo app and nothing is published to npm. The `gate` and `catalogue` workflows are not required checks (required: `lint-and-typecheck`, `test`, `e2e`, `audit`, `codeql`).
+
+Still Markus's, for Sunday 2026-12-27: the recording (the README and site say "Recording pending"), the human checks (seed 8.2 items 1 to 3, 5 and 7) and the freeze entry in the README (AC17).
+
+Seed: `docs/requirements-seed.md`. `(proposal)`, `(consult)` and `(reviewer)` items in the seed are not settled until Markus approves them; where the seed and the design doc disagree, the design doc wins.
 
 ## Constraints
 

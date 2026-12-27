@@ -87,17 +87,38 @@ export const weakControls = (entries: { id: string }[]): { id: string; why: stri
 
 export type Change = { date: string; entry: string; change: string; reason: string };
 
-/** The rows of the changelog's table; the first two table lines are its header. */
-export function changelogRows(markdown: string): Change[] {
+/** The body rows of a document's one markdown table; the first two table lines are its header. */
+function tableRows(markdown: string): string[][] {
   return markdown
     .split(/\r?\n/)
     .filter((line) => line.startsWith('|'))
     .slice(2)
-    .map((line) => {
-      const [date = '', entry = '', change = '', reason = ''] = line
+    .map((line) =>
+      line
         .split(/(?<!\\)\|/)
         .slice(1, -1)
-        .map((cell) => cell.trim().replaceAll('\\|', '|').replaceAll('`', ''));
-      return { date, entry, change, reason };
-    });
+        .map((cell) => cell.trim().replaceAll('\\|', '|').replaceAll('`', '')),
+    );
+}
+
+export function changelogRows(markdown: string): Change[] {
+  return tableRows(markdown).map(([date = '', entry = '', change = '', reason = '']) => ({
+    date,
+    entry,
+    change,
+    reason,
+  }));
+}
+
+/** The table of docs/related-tools.md. */
+export const relatedTools = (markdown: string): { tool: string; difference: string }[] =>
+  tableRows(markdown).map(([tool = '', difference = '']) => ({ tool, difference }));
+
+/** The bullets under "## In short" in docs/limits.md, one to a line. */
+export function shortLimits(markdown: string): string[] {
+  const section = markdown.split(/^## /m).find((part) => part.startsWith('In short')) ?? '';
+  return section
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith('- '))
+    .map((line) => line.slice(2).trim());
 }

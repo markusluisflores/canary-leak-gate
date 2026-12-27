@@ -69,10 +69,6 @@ const items: Item[] = [
     shows: (p) => p.getByRole('link', { name: 'Capture matrix' }),
     href: `${REPO}/blob/main/docs/spikes/capture-matrix.md`,
   },
-];
-
-// Not on the site yet: the documents these link to are written by Task 15. Remove the `fixme` there.
-const waiting: Item[] = [
   {
     name: 'the limits',
     clicks: [proof],
@@ -87,19 +83,14 @@ const waiting: Item[] = [
   },
 ];
 
-for (const [list, declare] of [
-  [items, test],
-  [waiting, test.fixme],
-] as const) {
-  for (const { name, clicks, shows, href } of list) {
-    declare(`10-minute item within 2 clicks: ${name}`, async ({ page }) => {
-      expect(clicks.length + (href ? 1 : 0)).toBeLessThanOrEqual(2);
-      await page.goto(site.url);
-      for (const target of clicks) await target(page).click();
-      await expect(shows(page)).toBeVisible();
-      if (href) await expect(shows(page)).toHaveAttribute('href', href);
-    });
-  }
+for (const { name, clicks, shows, href } of items) {
+  test(`10-minute item within 2 clicks: ${name}`, async ({ page }) => {
+    expect(clicks.length + (href ? 1 : 0)).toBeLessThanOrEqual(2);
+    await page.goto(site.url);
+    for (const target of clicks) await target(page).click();
+    await expect(shows(page)).toBeVisible();
+    if (href) await expect(shows(page)).toHaveAttribute('href', href);
+  });
 }
 
 test('Proof says the Canadian postal form is an inference', async ({ page }) => {
