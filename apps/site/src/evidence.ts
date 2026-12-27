@@ -5,7 +5,8 @@ export type SentRequest = FindingsJson['requests'][number];
 
 export const DATA_TYPES: DataType[] = ['email', 'phone', 'sin', 'postal', 'name'];
 
-export const typeLabel = (type: DataType): string => (type === 'sin' ? 'SIN' : type);
+const LABELS: Partial<Record<DataType, string>> = { sin: 'SIN', postal: 'postal code' };
+export const typeLabel = (type: DataType): string => LABELS[type] ?? type;
 
 /** The third parties of the policy, then any other host a finding names. */
 export function vendorsOf(run: FindingsJson): { host: string; category: string }[] {
