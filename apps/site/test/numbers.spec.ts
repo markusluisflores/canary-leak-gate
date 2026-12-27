@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
+import { exitCode, MAX_BODY_BYTES } from '../../../packages/core/src/index';
 import noise from '../../../packages/core/test/noise.config.json' with { type: 'json' };
 import catalogue from '../src/data/catalogue.json' with { type: 'json' };
 import green from '../src/data/green.json' with { type: 'json' };
@@ -201,4 +202,36 @@ test('Proof shows the hold-out first-scoring number of holdout-result.json (AC13
   await expect(section).toContainText(`None of the ${controls.total} is a near-miss`);
   await expect(section).toContainText(`${weak} of the ${controls.total} could hardly be reported`);
   await expect(section).toContainText(`the other ${controls.total - weak} send`);
+});
+
+/** The lines of a document that start so, without the start. */
+const lines = (path: string, start: string) =>
+  readFileSync(path, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith(start))
+    .map((line) => line.slice(start.length));
+
+test('the limits and related tools on Proof are those of the documents', async ({ page }) => {
+  await page.goto(`${site.url}#proof`);
+
+  const short = readFileSync('docs/limits.md', 'utf8').split('## In short')[1]!.split('\n## ')[0]!;
+  const bullets = short
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith('- '))
+    .map((line) => line.slice(2));
+  expect(bullets.length).toBeGreaterThan(0);
+  const limits = page.locator('#proof-limits li');
+  await expect(limits).toHaveText(bullets);
+  // Its figures are the detector's own.
+  const incomplete = exitCode({ violations: 0, policyInvalid: false, captureIncomplete: true });
+  await expect(limits.filter({ hasText: 'request body' })).toContainText(
+    `over ${MAX_BODY_BYTES / 1024 / 1024} MiB fails the run with exit code ${incomplete}`,
+  );
+
+  // Without the header row.
+  const rows = lines('docs/related-tools.md', '| ').slice(1);
+  const names = rows.filter((row) => !row.startsWith('---')).map((row) => row.split(' | ')[0]!);
+  await expect(page.locator('#proof-related tbody th')).toHaveText(names);
+  await expect(page.locator('#proof-related')).toContainText('as read on 2026-12-11');
+  expect(readFileSync('docs/related-tools.md', 'utf8')).toContain('as read on 2026-12-11');
 });

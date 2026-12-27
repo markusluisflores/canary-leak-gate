@@ -20,7 +20,9 @@
     "prepare": "husky",
     "catalogue:validate": "tsx scripts/validate-catalogue.ts",
     "catalogue:order": "tsx scripts/check-catalogue-order.ts",
-    "holdout": "tsx scripts/verify-holdout.ts"
+    "holdout": "tsx scripts/verify-holdout.ts",
+    "try": "playwright install chromium && npm run gate",
+    "readme:headline": "tsx scripts/readme-headline.ts"
   },
   "lint-staged": {
     "*.{ts,tsx,mjs,js}": [
