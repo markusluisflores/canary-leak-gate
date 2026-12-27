@@ -34,8 +34,8 @@ Two records still fail. Because a routed `fetchLater` never reaches the sink, it
 idle, and any other uncaptured send to the same host, method and path (a `SharedWorker`'s, say)
 would be forgiven in its place.
 
-A WebSocket to a host that is not loopback fails the run (its URL is checked); frame contents are
-not captured, which is the declared `webSocket` blind spot. `runFlow` also throws when the page
+A WebSocket to a host that is not loopback fails the run (only its host is checked); neither its URL nor its frames are
+scanned, which is the declared `webSocket` blind spot. `runFlow` also throws when the page
 reports `error` for an entry; `blocked`, `unplayable` and `unsupported` come back in `results`.
 
 ## Reports

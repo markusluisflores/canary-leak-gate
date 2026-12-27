@@ -12,7 +12,7 @@ This list is also shown on the Proof screen.
 - It looks for the values it planted, not for any personal data, so a green run is not a clean bill of health.
 - It does not check what a page writes to localStorage, IndexedDB or cookies. Only requests are inspected.
 - It runs against the bundled demo app. It is not a published package, and using it on another app means changing the fixture.
-- It does not see sends made from pagehide or visibilitychange during a navigation, requests from a SharedWorker, a disk-picked file inside FormData, fetchLater or WebSocket frames. It blocks service workers.
+- It does not see sends made from pagehide or visibilitychange during a navigation, requests from a SharedWorker, a disk-picked file inside FormData, fetchLater or anything a WebSocket carries, its connection URL included. It blocks service workers.
 - It does not decompress bodies, undo more than three reversible layers, or match a hash of a hash or of a whole payload. It does not scan the host name, URL user info, fragment or header names.
 - A captured request body over 1 MiB fails the run with exit code 3, even when nothing leaked.
 - With capture on, Chromium can send a request that a real browser would have blocked after a failed CORS preflight.
@@ -30,7 +30,7 @@ The browser-side measurements are in the [capture matrix](spikes/capture-matrix.
 | Requests from a `SharedWorker` | Received by the sink, with no request event and no route call. |
 | A file picked from disk, inside `FormData` | The multipart body is captured without the file's contents. The same file sent as the whole body is captured. |
 | `fetchLater()` | Not seen with capture on. A declared blind spot; in the published catalogue run nothing reached the vendor. |
-| WebSocket frames | Not captured. A declared blind spot. A WebSocket to a host that is not loopback fails the run but is not aborted, and one still connecting when capture is read is not reported. |
+| WebSockets | Neither the frames nor the connection URL, query, headers or cookies are scanned. A declared blind spot. A WebSocket to a host that is not loopback fails the run but is not aborted, and one still connecting when capture is read is not reported. |
 | Server-side forwarding | The browser sends nothing to the vendor. A declared blind spot. In 2023 the Office of the Privacy Commissioner of Canada found that Home Depot had sent Meta the hashed email addresses and purchase details of in-store customers who asked for an e-receipt ([PIPEDA-2023-001](https://www.priv.gc.ca/en/opc-actions-and-decisions/investigations/investigations-into-businesses/2023/pipeda-2023-001/)). Nothing a browser-side gate watches would have shown that. |
 | Service workers | Blocked by the fixture, so their traffic is not tested. |
 | Cookie headers | Not measured, and no catalogue leak uses one. |
@@ -108,5 +108,5 @@ the query, and shows the first 10 findings. It looks only for the planted values
 The catalogue was written blind, by this project, on fake vendors. All of its entries but one were
 written before the detector. The exception, `blind-unload-beacon-email`, was added on 2026-12-18,
 after the detector and capture code existed, by an author who did not read them. The catalogue
-shows what was measured, not what any real vendor does. The sealed hold-out has 13 entries, one or
-two leaks per category.
+shows what was measured, not what any real vendor does. The sealed hold-out has 13 entries, at most
+two leaks per category, and none for plain, structure or vendor-shape.
