@@ -34,8 +34,10 @@ Two records still fail. Because a routed `fetchLater` never reaches the sink, it
 idle, and any other uncaptured send to the same host, method and path (a `SharedWorker`'s, say)
 would be forgiven in its place.
 
-A WebSocket to a host that is not loopback fails the run (only its host is checked); neither its URL nor its frames are
-scanned, which is the declared `webSocket` blind spot. `runFlow` also throws when the page
+Each WebSocket connection URL that Playwright reports is a captured request (method `GET`, no
+headers or body, initiator `other`), scanned and judged by host like any other; one to a host that
+is not loopback also fails the run. Frames, the declared `webSocket` blind spot, and handshake
+headers and cookies are not scanned. `runFlow` also throws when the page
 reports `error` for an entry; `blocked`, `unplayable` and `unsupported` come back in `results`.
 
 ## Reports
