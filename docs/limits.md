@@ -91,8 +91,8 @@ fail in production, and the gate can report a send that production would not mak
   - A request the page makes to such a host is aborted before it is sent, and fails the run.
   - A redirect there from a loopback host, or a request a test's own `page.route` lets through, is
     **not** aborted. It reaches the host, and fails the run.
-  - A WebSocket there is not aborted. It fails the run, unless it is still connecting when capture
-    is read.
+  - A WebSocket there is not aborted. It fails the run, unless it has neither sent its handshake nor failed when
+    capture is read.
   - Sends capture does not see (above), such as from a `SharedWorker`, are neither stopped nor
     reported.
 - **Browser.** Chromium only. Firefox appears in the capture matrix but no gate run uses it.
