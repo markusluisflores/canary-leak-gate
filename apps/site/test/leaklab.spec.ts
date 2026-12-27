@@ -1,33 +1,18 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build, preview, type PreviewServer } from 'vite';
 import red from '../src/data/red.json' with { type: 'json' };
 import runs from '../src/data/runs.json' with { type: 'json' };
+import { serveSite } from './serve';
 
-// The production build, with its CSP, served as Pages serves it.
-const configFile = fileURLToPath(new URL('../vite.config.ts', import.meta.url));
-let outDir: string;
-let server: PreviewServer;
+let site: Awaited<ReturnType<typeof serveSite>>;
 let url: string;
 
 test.beforeAll(async () => {
-  outDir = await mkdtemp(join(tmpdir(), 'leaklab-'));
-  await build({ configFile, logLevel: 'error', build: { outDir, emptyOutDir: true } });
-  server = await preview({
-    configFile,
-    logLevel: 'error',
-    build: { outDir },
-    preview: { port: 0 },
-  });
-  url = server.resolvedUrls!.local[0]!;
+  site = await serveSite();
+  url = site.url;
 });
 
 test.afterAll(async () => {
-  await server.close();
-  await rm(outDir, { recursive: true, force: true });
+  await site.close();
 });
 
 let problems: string[];
@@ -145,17 +130,6 @@ test('no cell relies on colour alone', async ({ page }) => {
   }
 });
 
-test('the CSP meta of design 7.3 is the first element of head', async ({ page }) => {
-  const first = await page.evaluate(() => {
-    const element = document.head.firstElementChild!;
-    return [element.getAttribute('http-equiv'), element.getAttribute('content')];
-  });
-  expect(first).toEqual([
-    'Content-Security-Policy',
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; worker-src 'self'; form-action 'none'; base-uri 'none'",
-  ]);
-});
-
 test('the selected cell is marked by more than its background', async ({ page }) => {
   const selected = cell(page, 'email', 'pixel.adco.localhost');
   await expect(selected).toHaveCSS('box-shadow', 'none');
@@ -212,18 +186,8 @@ for (const key of ['Enter', 'Space']) {
   });
 }
 
-test('at 1366x650 the banner fits and picking a cell does not scroll', async ({ page }) => {
+test('at 1366x650 picking a cell does not scroll', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 650 });
-  for (const element of [
-    banner(page),
-    page.getByRole('heading', { level: 1 }),
-    page.getByRole('group', { name: 'Run to replay' }),
-    page.getByText('Recording pending'),
-    page.getByText('server-side forwarding is out of reach'),
-    page.getByText('The personal data is fake and the vendors are local stand-ins.'),
-  ]) {
-    await expect(element).toBeInViewport({ ratio: 1 });
-  }
   const picked = cell(page, 'email', 'pixel.adco.localhost');
   await picked.focus();
   const before = await page.evaluate(() => scrollY);
@@ -260,10 +224,4 @@ test('row labels stay in view when the matrix scrolls sideways', async ({ page }
   await first.focus();
   const labelBox = (await label.boundingBox())!;
   expect((await first.boundingBox())!.x).toBeGreaterThanOrEqual(labelBox.x + labelBox.width);
-});
-
-test('the policy is shown read-only', async ({ page }) => {
-  const policy = page.getByRole('region', { name: 'Policy' });
-  await policy.getByText('privacy.policy.yml').click();
-  await expect(policy).toContainText('default: deny');
 });

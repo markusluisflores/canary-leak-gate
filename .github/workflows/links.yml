@@ -1,0 +1,38 @@
+# Weekly check that every external link on the evidence site still loads (design AC14). It is not a
+# pull request check: a link can break, or GitHub can be slow, with no change to this repository.
+# Secrets required: none.
+# Manual trigger: gh workflow run links.yml
+name: Links
+
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: links
+  cancel-in-progress: true
+
+jobs:
+  external-links:
+    name: external-links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Follow every external link on the built site
+        run: npx playwright test apps/site/test/links.spec.ts --grep "external links"
+        env:
+          CHECK_LINKS: '1'
