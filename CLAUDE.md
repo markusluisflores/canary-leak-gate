@@ -1,6 +1,6 @@
 # Canary Leak Gate
 
-A Playwright fixture that plants unique canary personal data (email, phone, SIN-format number, postal code, name) into end-to-end flows and fails CI if any of it reaches a host that `privacy.policy.yml` does not allow, including hashed or encoded forms of normalised values. The detector is an isomorphic TypeScript core, so the same code powers a static site on GitHub Pages: Leak Lab, Bring your own HAR, and Proof. Portfolio project for full-stack, SDET-to-AI and AI-engineer applications.
+A Playwright fixture that plants unique canary personal data (email, phone, SIN-format number, postal code, name) into the end-to-end flows of a bundled demo app and fails CI if it finds any of it, including hashed or encoded forms of normalised values, in a captured request to a host that `privacy.policy.yml` does not allow. Not every send is captured (`docs/limits.md`). The detector is an isomorphic TypeScript core, so the same code powers a static site on GitHub Pages: Leak Lab (with a paste box) and Proof. Portfolio project for full-stack, SDET-to-AI and AI-engineer applications.
 
 Global workflow rules live in `~/.claude/CLAUDE.md` and apply here automatically.
 

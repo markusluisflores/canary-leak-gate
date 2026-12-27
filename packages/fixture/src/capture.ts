@@ -64,8 +64,9 @@ async function headersOf(request: Request): Promise<Record<string, string>> {
  * `postDataBuffer()` without it. Bodies are read from `context.on('request')`, never from the
  * route handler (a test's own `page.route` takes priority and the event still carries the body),
  * and never by `route.fetch()` (it sends from Node, which does not resolve `*.localhost`).
- * The one addition to pass-through: a request to a host that is not loopback is aborted, so a
- * flow can never send fake data to a real third party.
+ * The one addition to pass-through: a request the route gets for a host that is not loopback is
+ * aborted. Not a guarantee: redirects, WebSockets and sends the route never gets are not stopped
+ * (docs/limits.md).
  */
 export class RouteBodyCapture implements BodyCapture {
   private pending: Promise<RequestRecord>[] = [];

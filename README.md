@@ -61,22 +61,22 @@ synthetic-monitoring scripts. Here a canary is a planted fake value.
 
 - **Browser-side only.** Server-side forwarding is invisible to it. Canada's Privacy Commissioner
   [found in 2023](https://www.priv.gc.ca/en/opc-actions-and-decisions/investigations/investigations-into-businesses/2023/pipeda-2023-001/)
-  that Home Depot had sent hashed email addresses to Meta server to server; this gate would not
-  have seen that.
+  that Home Depot had sent Meta the hashed email addresses and purchase details of in-store
+  customers who asked for an e-receipt; nothing a browser-side gate watches would have shown that.
 - It finds the values it planted, not any personal data, and only in the flows a test runs.
 - **Not seen, as measured:** sends from `pagehide` or `visibilitychange` during a same-origin
   navigation (the fake vendor received 10 of 10, capture saw 0 of 10; a declared blind spot),
   requests from a `SharedWorker`, the contents of a disk-picked file inside `FormData`,
   `fetchLater()` with capture on, and WebSocket frames.
 - **Service workers** are blocked, so their traffic is not tested.
-- **Web Worker** requests are seen, so that declared blind spot reads "caught although declared",
+- **Dedicated Web Worker** requests are seen, so that declared blind spot reads "caught although declared",
   not missed.
 - **Storage is not checked:** what a page writes to `localStorage`, IndexedDB or cookies is out of
   scope. Only requests are inspected.
 - **Not read:** compressed bodies, a hash of a hash, host names, among others.
-- **A request body over 1 MiB fails the run with exit 3**, even when nothing leaked.
-- **A failed CORS preflight does not stop a send with capture on:** Chromium sends the request
-  anyway, so the gate can report a send that production would block.
+- **A captured request body over 1 MiB fails the run with exit 3**, even when nothing leaked.
+- **Capture changes CORS behaviour:** with it on, Chromium can send a request that a failed
+  preflight would have stopped, so the gate can report a send that production would block.
 
 Not legal advice, and not a compliance certificate. [The full list of limits](docs/limits.md) has
 what was measured.
@@ -92,7 +92,7 @@ what was measured.
   searched plain, hex, and hashed with MD5, SHA-1, SHA-256 or SHA-512, inside up to three layers of
   URL, base64, hex or JSON.
 - **Policy per data type and host**, denying by default. Exit codes: 0 clean, 1 violations,
-  2 invalid input, 3 capture incomplete. Violations become annotations and a job summary.
+  2 invalid input, 3 capture incomplete or internal error. Violations become annotations and a job summary.
 
 ```mermaid
 flowchart LR

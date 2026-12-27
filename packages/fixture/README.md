@@ -5,8 +5,9 @@ scans and evaluates the policy. Design: `docs/spikes/capture-matrix.md` ("Task 8
 
 - `plant()` gives fresh fake values of the five types.
 - Capture is a pass-through `context.route('**/*', route.fallback())` plus `context.on('request')`
-  reads. No init-script wrapper. A request to a host that is not loopback is aborted and fails the
-  run (exit 3).
+  reads. No init-script wrapper. A request the route gets for a host that is not loopback is
+  aborted, and any captured one fails the run (exit 3). This is not a guarantee that nothing leaves
+  the machine: see "Hosts that are not loopback" in `docs/limits.md`.
 - `openCapture` / `runFlow` wait `SETTLE_MS` (500 ms) before closing the context, then read the
   sink with `/__received?all=1` and `x-demo-dropped` before resetting it.
 - `judge` throws `CaptureIncompleteError` (exit 3) when a sink record was not captured, the sink
