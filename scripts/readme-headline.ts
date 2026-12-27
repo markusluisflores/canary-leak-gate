@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import type { FindingsJson } from '../packages/core/src';
 import type { Entry } from '../apps/site/src/data/entries';
-import { scoreboard, total } from '../apps/site/src/proof';
+import { scoreboard, total, weakControls } from '../apps/site/src/proof';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -26,7 +26,7 @@ type Holdout = {
   recall: { hit: number; total: number };
   by_category: Record<string, { hit: number; total: number }>;
   controls: { total: number; false_positives: string[] };
-  entries: unknown[];
+  entries: { id: string }[];
   scored_at: string;
   ci_run_url: string;
 };
@@ -62,7 +62,8 @@ export function resultsBlock(): string {
       .join(', ')}.`,
     `- **Hold-out:** ${holdout.entries.length} entries (${holdout.recall.total} leaks and ` +
       `${holdout.controls.total} controls), scored ${holdout.scored_at.slice(0, 10)}, violations on ` +
-      `${holdout.controls.false_positives.length} of the controls. A small sample: no category has ` +
+      `${holdout.controls.false_positives.length} of the controls; ${weakControls(holdout.entries).length} of ` +
+      `the ${holdout.controls.total} could hardly be reported by any detector. A small sample: no category has ` +
       `more than ${largest} leaks, so it is not evidence that a category is covered.`,
     `- **Controls:** violations on ${controls.reported} of ${controls.total} in the catalogue run. ` +
       `Weak evidence: ${weak} of them could hardly fail.`,

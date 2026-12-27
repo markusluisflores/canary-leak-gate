@@ -95,7 +95,9 @@ function Catalogue() {
         <code>{order.added_leak}</code>, in{' '}
         <GitHubLink href={`${REPO}/commit/${added}`}>{short(added)}</GitHubLink>. Both are ancestors
         of <GitHubLink href={`${REPO}/commit/${core}`}>{short(core)}</GitHubLink>, the first commit
-        of the detector. The required <code>test</code> check fails if that order is broken.{' '}
+        of the detector. One entry came later: the blind spot <code>blind-unload-beacon-email</code>{' '}
+        was added after the detector, by an author who did not read it. The required{' '}
+        <code>test</code> check fails if that order is broken.{' '}
         <GitHubLink href={`${REPO}/compare/${first}...${core}`}>Compare the two commits</GitHubLink>
         .
       </p>
@@ -288,8 +290,9 @@ export function Proof() {
         <h2 id="related-title">Related tools</h2>
         <p>
           Matching planted values through encodings and hashes is published research (Englehardt et
-          al. 2018, Leaky Forms 2022) that covers more encodings than this. The notes on other tools
-          come from their own pages and source as read on 2026-12-11; none was run.
+          al. 2018, Leaky Forms 2022). Leaky Forms&apos; detector covers more encodings than this
+          one. The notes on other tools come from their own pages and source as read on 2026-12-11;
+          none was run.
         </p>
         <table>
           <thead>

@@ -2,7 +2,8 @@
 
 Nothing in Canary Leak Gate's matching is a new detection idea. Matching planted values through
 chained encodings and hashes is published research (Englehardt, Han and Narayanan, PoPETs 2018;
-Leaky Forms, USENIX Security 2022), and its detector covers more encodings than this one does.
+Leaky Forms, USENIX Security 2022). Leaky Forms' detector, `LeakDetector.py`, covers more encodings
+than this one does.
 
 The notes below come from each tool's source, documentation or pricing page as read on 2026-12-11.
 Nothing was installed or run, and they were not re-checked after that date. The table is also shown
@@ -16,7 +17,7 @@ on the Proof screen.
 | TrackHAR (tweasel) | Looks for planted honey values in HAR files, mostly from mobile apps. No hashed matching is documented, and it has no policy gate. |
 | Trackingplan | Paid monitoring of real production traffic, including server-side tagging, which this cannot see. Hashed or encoded detection was not documented. |
 | ObservePoint | Paid audits and crawls, including authenticated journeys. PII matching is a regex the user writes, and hashed values were not mentioned. |
-| HoundDog.ai and Bearer CLI | Read source code rather than traffic, so they see flows no test runs. This sees the bytes a browser actually sends, including from vendor scripts. |
+| HoundDog.ai and Bearer CLI | Read source code rather than traffic, so they see flows no test runs. This inspects the browser requests its capture sees, which is not all of them, and so far only on the bundled demo app. |
 | LiteLLM with Presidio | For server-side calls to AI models it blocks arbitrary personal data in production, which this does not. This only tests that planted values do not leave the browser. |
 
 ## Sources

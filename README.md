@@ -1,8 +1,9 @@
 # Canary Leak Gate
 
 A Playwright fixture and CI gate that plants fake personal data (email, phone, SIN-format number,
-postal code, name) in an end-to-end flow and fails the run if any of it reaches a host that
-[`privacy.policy.yml`](privacy.policy.yml) does not allow, including hashed or encoded. It runs
+postal code, name) in an end-to-end flow and fails the run if it finds any of it, including hashed
+or encoded forms it reads, in a captured request to a host that
+[`privacy.policy.yml`](privacy.policy.yml) does not allow. Not every send is captured. It runs
 against a bundled demo lender and five fake vendors; it is not a package you can install into
 another app. Capture was measured before it was built: see the
 [capture matrix](docs/spikes/capture-matrix.md).
@@ -20,7 +21,7 @@ another app. Capture was measured before it was built: see the
 **Sealed hold-out, scored once: 8 of 8 leaks found.**
 
 - **Inside the matrix, by category:** ai-prompt 2 of 2, body-type 2 of 2, embedded-base64 1 of 1, encoded 5 of 5, escaping 2 of 2, hashed 4 of 4, header 2 of 2, plain 3 of 3, structure 3 of 3, vendor-shape 5 of 5.
-- **Hold-out:** 13 entries (8 leaks and 5 controls), scored 2026-12-24, violations on 0 of the controls. A small sample: no category has more than 2 leaks, so it is not evidence that a category is covered.
+- **Hold-out:** 13 entries (8 leaks and 5 controls), scored 2026-12-24, violations on 0 of the controls; 3 of the 5 could hardly be reported by any detector. A small sample: no category has more than 2 leaks, so it is not evidence that a category is covered.
 - **Controls:** violations on 0 of 16 in the catalogue run. Weak evidence: 9 of them could hardly fail.
 - **Declared blind spots (12):** 8 missed as declared, 3 not exercised, 1 caught although declared.
 - **Sources:** [catalogue run #3](https://github.com/markusluisflores/canary-leak-gate/actions/runs/51231955539) of 2026-12-23 and the [hold-out run](https://github.com/markusluisflores/canary-leak-gate/actions/runs/51495111578). The entries were written blind, but by this project, on fake vendors.
@@ -46,7 +47,8 @@ command again.
 ## Prior art
 
 The matching method is not new: chained decoding and hashing of planted values comes from
-Englehardt et al. (2018) and Leaky Forms (2022, `LeakDetector.py`), which cover more encodings.
+Englehardt et al. (2018) and Leaky Forms (2022). Leaky Forms' detector, `LeakDetector.py`, covers
+more encodings than this one.
 [Blacklight](https://themarkup.org/blacklight),
 [TrackHAR](https://github.com/tweaselORG/TrackHAR) and
 [playwright-privacy-guard](https://github.com/leonkrix/playwright-privacy-guard) each did parts of
@@ -62,8 +64,19 @@ synthetic-monitoring scripts. Here a canary is a planted fake value.
   that Home Depot had sent hashed email addresses to Meta server to server; this gate would not
   have seen that.
 - It finds the values it planted, not any personal data, and only in the flows a test runs.
-- Some sends are not seen (as a page is left, `SharedWorker`, `fetchLater()`, WebSocket frames) and
-  some bytes are not read (compressed bodies, a hash of a hash, host names).
+- **Not seen, as measured:** sends from `pagehide` or `visibilitychange` during a same-origin
+  navigation (the fake vendor received 10 of 10, capture saw 0 of 10; a declared blind spot),
+  requests from a `SharedWorker`, the contents of a disk-picked file inside `FormData`,
+  `fetchLater()` with capture on, and WebSocket frames.
+- **Service workers** are blocked, so their traffic is not tested.
+- **Web Worker** requests are seen, so that declared blind spot reads "caught although declared",
+  not missed.
+- **Storage is not checked:** what a page writes to `localStorage`, IndexedDB or cookies is out of
+  scope. Only requests are inspected.
+- **Not read:** compressed bodies, a hash of a hash, host names, among others.
+- **A request body over 1 MiB fails the run with exit 3**, even when nothing leaked.
+- **A failed CORS preflight does not stop a send with capture on:** Chromium sends the request
+  anyway, so the gate can report a send that production would block.
 
 Not legal advice, and not a compliance certificate. [The full list of limits](docs/limits.md) has
 what was measured.

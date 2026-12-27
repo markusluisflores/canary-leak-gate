@@ -1,8 +1,8 @@
 # Limits
 
 What Canary Leak Gate does not see, and what a green run does not mean. A green run says only
-this: none of the planted values, in the forms searched for, reached a host the policy does not
-allow, in the flows that were run.
+this: no planted value, in the forms searched for, was found in a captured request to a host the
+policy does not allow, in the flows that were run.
 
 ## In short
 
@@ -10,6 +10,7 @@ This list is also shown on the Proof screen.
 
 - It tests only what the browser sends, and only in the flows a test runs. Server-side forwarding, including server-side tagging, is out of reach.
 - It looks for the values it planted, not for any personal data, so a green run is not a clean bill of health.
+- It does not check what a page writes to localStorage, IndexedDB or cookies. Only requests are inspected.
 - It runs against the bundled demo app. It is not a published package, and using it on another app means changing the fixture.
 - It does not see sends made while a page is being left (pagehide or visibilitychange), requests from a SharedWorker, a disk-picked file inside FormData, fetchLater or WebSocket frames. It blocks service workers.
 - It does not read compressed bodies, a hash of a hash, a hash of a whole payload, more than three reversible layers, or the host name, URL user info, fragment and header names.
@@ -93,6 +94,8 @@ the query, and shows the first 10 findings. It looks only for the planted values
 
 ## Evidence limits
 
-The catalogue was written blind, before the detector, but by this project, on fake vendors. It
+The catalogue was written blind, by this project, on fake vendors. All of its entries but one were
+written before the detector. The exception, `blind-unload-beacon-email`, was added on 2026-12-18,
+after the detector and capture code existed, by an author who did not read them. The catalogue
 shows what was measured, not what any real vendor does. The sealed hold-out has 13 entries, one or
 two leaks per category.
