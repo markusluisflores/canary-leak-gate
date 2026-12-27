@@ -46,6 +46,19 @@ test('the two screens are one click apart and say which is current', async ({ pa
   await expect(page.getByTestId('matrix')).toBeVisible();
 });
 
+test('opening Proof keeps the nav and the focused link on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const link = page.getByRole('link', { name: 'Proof' });
+  await link.focus();
+  for (const press of ['first', 'again']) {
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('seeded leaks');
+    await expect(link, press).toBeFocused();
+    await expect(link, press).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => scrollY), press).toBe(0);
+  }
+});
+
 test('recall is shown by category with counts, inside and outside the matrix', async ({ page }) => {
   await openProof(page);
   const recall = page.locator('#proof-recall');
@@ -66,6 +79,8 @@ test('the hold-out figure comes with its sample size and its weakness', async ({
   await expect(section).toContainText(`No violation on any of ${holdout.controls.total} controls`);
   await expect(section).toContainText('weak evidence');
   await expect(section).toContainText(`3 of the ${holdout.controls.total}`);
+  await expect(section).toContainText('None of the 5 is a near-miss of a planted value');
+  await expect(section).toContainText('only by chance');
   await expect(section.getByRole('link', { name: /hold-out run/i })).toHaveAttribute(
     'href',
     holdout.ci_run_url,
@@ -76,6 +91,8 @@ test('controls, noise test and blind spots are reported with their sizes', async
   await openProof(page);
   await expect(page.locator('#proof-controls')).toContainText('0 of 16 controls');
   await expect(page.locator('#proof-controls')).toContainText('10,000');
+  await expect(page.locator('#proof-controls')).toContainText('9 of the 16');
+  await expect(page.locator('#proof-controls')).toContainText('control-analytics-postal-fsa-only');
   const blind = page.locator('#proof-blind-spots');
   await expect(blind.locator('tbody tr')).toHaveCount(12);
   await expect(blind).toContainText('caught although declared');
@@ -91,6 +108,7 @@ test('the catalogue shows its commit order, changelog and every entry', async ({
     /^https:\/\/github\.com\/.+\/compare\/[0-9a-f]{40}\.\.\.[0-9a-f]{40}$/,
   );
   await expect(section).toContainText('blind-unload-beacon-email');
+  await expect(section.getByRole('link', { name: '795d580' })).toBeVisible();
   await section.getByText('All 64 entries').click();
   await expect(section.getByTestId('entries').locator('tbody tr')).toHaveCount(64);
 });
@@ -115,7 +133,7 @@ test('the runs, the capture matrix and the normalised forms are there', async ({
   await expect(forms).toContainText('inference');
 });
 
-for (const id of ['proof', 'proof-holdout', 'proof-catalogue']) {
+for (const id of ['proof-holdout', 'proof-catalogue']) {
   test(`opening #${id} shows Proof at that section`, async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 600 });
     await page.goto('about:blank');

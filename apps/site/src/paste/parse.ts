@@ -12,8 +12,8 @@ const refuse = (error: string): Parsed => ({ ok: false, error });
 
 /** The host a browser would connect to, or undefined. Userinfo and the port are dropped. */
 function hostOf(url: string): string | undefined {
-  // A browser reads `\` as `/`, which the detector does not, so the two would disagree.
-  if (url.includes('\\')) return undefined;
+  // Before the query a browser reads `\` as `/`, which the detector does not.
+  if (url.split(/[?#]/)[0]!.includes('\\')) return undefined;
   try {
     return new URL(url).hostname || undefined;
   } catch {
@@ -73,7 +73,9 @@ export function parseRequestText(text: string): Parsed {
     const host = /\s/.test(url) ? undefined : hostOf(url);
     return host
       ? request('GET', url, host, {})
-      : refuse(`This is not one URL: it has a space, a backslash or no host. ${EXPECTED}`);
+      : refuse(
+          `This is not one URL: it has a space, a backslash before the query or no host. ${EXPECTED}`,
+        );
   }
 
   const target = REQUEST_LINE.exec(first)?.[1];
@@ -93,5 +95,7 @@ export function parseRequestText(text: string): Parsed {
   const host = hostOf(url);
   return host
     ? request(first.slice(0, first.indexOf(' ')), url, host, headers)
-    : refuse('No host: the URL or the Host header does not name one, or has a backslash.');
+    : refuse(
+        'No host: the URL or the Host header does not name one, or the URL has a backslash before the query.',
+      );
 }

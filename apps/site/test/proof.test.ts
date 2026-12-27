@@ -40,6 +40,14 @@ describe('scoreboard', () => {
     expect(board.controls.allowedHost).toBeLessThan(board.controls.total);
   });
 
+  it('counts the other controls that send nothing a detector could match', () => {
+    expect(board.controls.cannotFire.map((c) => c.id).sort()).toEqual([
+      'control-aichat-redacted-email',
+      'control-analytics-postal-fsa-only',
+      'control-sessionreplay-redacted-sin',
+    ]);
+  });
+
   it('gives every declared blind spot one of the three outcomes', () => {
     expect(board.blindSpots).toHaveLength(count('blind_spot'));
     expect(new Set(board.blindSpots.map((b) => b.outcome))).toEqual(
@@ -80,5 +88,12 @@ describe('commit order (AC1)', () => {
     expect(first(`${top}/packages/core`)).toBe(order.core_commit);
     // Throws unless it is an ancestor.
     git('merge-base', '--is-ancestor', order.catalogue_commit, order.core_commit);
+  });
+
+  it('names the commit of the one leak added later, still before the detector', () => {
+    const file = `${git('rev-parse', '--show-toplevel')}/catalogue/entries`;
+    const added = git('log', '--format=%H', `-S${order.added_leak}`, '--', file).split('\n').at(-1);
+    expect(added).toBe(order.added_commit);
+    git('merge-base', '--is-ancestor', order.added_commit, order.core_commit);
   });
 });

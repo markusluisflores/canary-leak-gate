@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { LeakLab } from './pages/LeakLab';
 import { Proof } from './pages/Proof';
 
-// Two screens behind hash links: every anchor of Proof starts with `proof`, all others are Leak Lab.
+// Two screens behind hash links: `#proof` and every anchor starting with it are Proof, all others
+// Leak Lab. Nothing has the id `proof`, so that opening it starts at the top, with the nav in view.
 const screenOf = () => (location.hash.startsWith('#proof') ? 'proof' : 'lab');
 
 export function App() {

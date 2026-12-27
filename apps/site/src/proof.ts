@@ -61,6 +61,7 @@ export function scoreboard(run: FindingsJson, entries: Entry[]) {
       total: controls.length,
       reported: all.falsePositives,
       allowedHost: controls.filter((e) => allowed(run, e)).length,
+      cannotFire: weakControls(controls.filter((e) => !allowed(run, e))),
     },
     blindSpots: rows.filter((r) => r.kind === 'blind_spot'),
     unrealisable: rows.filter((r) => r.kind === 'unrealisable'),
@@ -69,7 +70,12 @@ export function scoreboard(run: FindingsJson, entries: Entry[]) {
 }
 
 // Why each of these could hardly be reported by any detector, from the entry's own transform.
+// Controls sent to an allowed host are counted by the policy instead.
 const WEAK: Record<string, string> = {
+  'control-analytics-postal-fsa-only':
+    'sends three characters of a postal code, under the six-character minimum',
+  'control-aichat-redacted-email': 'sends the word [redacted] in place of the email address',
+  'control-sessionreplay-redacted-sin': 'sends the word [redacted] in place of the SIN',
   'hold-control-analytics-postal-one-char':
     'sends one character of a postal code, under the six-character minimum',
   'hold-control-aichat-redacted-phone': 'sends the word [redacted] in place of the phone number',

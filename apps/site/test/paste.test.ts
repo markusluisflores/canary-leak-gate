@@ -88,7 +88,14 @@ describe('parseRequestText', () => {
     expect(Object.keys(req.headers)).toContain('__proto__');
   });
 
+  it('keeps a backslash in the query or fragment, which a browser sends or drops as it is', () => {
+    const url = 'http://pixel.adco.localhost/?d=a\\u0040b#c\\d';
+    expect(parsed(url)).toMatchObject({ host: 'pixel.adco.localhost', url });
+    expect(parsed(`GET ${url} HTTP/1.1`).url).toBe(url);
+  });
+
   it.each([
+    'http://a.localhost/x\\y?q=1',
     'hello there',
     'www.example.test/path',
     'http://a.localhost/x y',

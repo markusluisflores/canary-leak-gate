@@ -54,7 +54,9 @@ function Holdout() {
         {reported.length === 0
           ? `No violation on any of ${controls} controls. This is weak evidence`
           : `Violations on ${reported.length} of ${controls} controls (${reported.join(', ')})`}
-        : {weak.length} of the {controls} could hardly be reported by any detector.
+        . None of the {controls} is a near-miss of a planted value: {weak.length} of the {controls}{' '}
+        could hardly be reported by any detector, and the other {controls - weak.length} send
+        unrelated digits or their hash, which could match only by chance.
       </p>
       <ul>
         {weak.map(({ id, why }) => (
@@ -71,22 +73,25 @@ const verdict = ({ kind, outcome, wrong }: Row) =>
   wrong ? 'fail' : outcome === 'found' || kind === 'control' ? 'pass' : 'none';
 
 function Catalogue() {
-  const { catalogue_commit: first, core_commit: core } = order;
+  const { catalogue_commit: first, core_commit: core, added_commit: added } = order;
   return (
     <section id="proof-catalogue" aria-labelledby="catalogue-title">
       <h2 id="catalogue-title">The catalogue came first</h2>
       <p>
-        The seeded leaks were committed in{' '}
-        <GitHubLink href={`${REPO}/commit/${first}`}>{short(first)}</GitHubLink>, an ancestor of{' '}
-        <GitHubLink href={`${REPO}/commit/${core}`}>{short(core)}</GitHubLink>, the first commit of
-        the detector. The required <code>test</code> check fails if that order is broken.{' '}
+        Every seeded leak was committed before the detector: the catalogue in{' '}
+        <GitHubLink href={`${REPO}/commit/${first}`}>{short(first)}</GitHubLink>, and one more leak,{' '}
+        <code>{order.added_leak}</code>, in{' '}
+        <GitHubLink href={`${REPO}/commit/${added}`}>{short(added)}</GitHubLink>. Both are ancestors
+        of <GitHubLink href={`${REPO}/commit/${core}`}>{short(core)}</GitHubLink>, the first commit
+        of the detector. The required <code>test</code> check fails if that order is broken.{' '}
         <GitHubLink href={`${REPO}/compare/${first}...${core}`}>Compare the two commits</GitHubLink>
         .
       </p>
       <h3>Changes to entries since</h3>
       <ul className="changes">
-        {changes.map(({ date, entry, change, reason }) => (
-          <li key={entry}>
+        {changes.map(({ date, entry, change, reason }, i) => (
+          // One entry can be corrected twice, even on one day.
+          <li key={`${date} ${entry} ${i}`}>
             {date}, <code>{entry}</code>
             <br />
             {change} <em>Why:</em> {reason}
@@ -137,7 +142,7 @@ export function Proof() {
   const missed = board.rows.filter((r) => r.kind === 'leak' && r.wrong);
   const { controls } = board;
   return (
-    <main className="proof" id="proof">
+    <main className="proof">
       <h1>
         {inside.hit} of {inside.total} seeded leaks inside the encoding matrix were found, and{' '}
         {outside.hit} of {outside.total} outside it.
@@ -180,9 +185,18 @@ export function Proof() {
         <h2 id="controls-title">False positives</h2>
         <p>
           Violations on {controls.reported} of {controls.total} controls in the catalogue run.{' '}
-          {controls.allowedHost} of the {controls.total} send to a host that may receive the value,
-          so they could fail only if the policy were wrong.
+          {controls.allowedHost + controls.cannotFire.length} of the {controls.total} could hardly
+          fail whatever the detector did. {controls.allowedHost} send to a host that may receive the
+          value, so they could fail only if the policy were wrong, and these send nothing that could
+          match:
         </p>
+        <ul>
+          {controls.cannotFire.map(({ id, why }) => (
+            <li key={id}>
+              <code>{id}</code> {why}.
+            </li>
+          ))}
+        </ul>
         <p>
           Noise test: the required <code>test</code> check scans{' '}
           {noise.requests.toLocaleString('en')} random requests that hold near-misses of planted
