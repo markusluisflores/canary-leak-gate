@@ -58,6 +58,25 @@ async function headersOf(request: Request): Promise<Record<string, string>> {
 }
 
 /**
+ * A WebSocket connection as a request record: the URL the handshake `GET` goes to. `headers` and
+ * the body are empty because they are not known, not because none were sent. The method is not the
+ * sink's `WEBSOCKET`, which is its record of a frame: a URL must not satisfy completeness for one.
+ */
+function socketRecord(url: string, id: string): RequestRecord {
+  const bytes = new Uint8Array();
+  return {
+    id,
+    host: new URL(url).hostname,
+    method: 'GET',
+    url,
+    headers: {},
+    bodyBytes: bytes,
+    bodySha256: createHash('sha256').update(bytes).digest('hex'),
+    initiator: 'other',
+  };
+}
+
+/**
  * Capture by a pass-through route plus request events (capture matrix, "Task 8 decision").
  *
  * The route's only job is to turn interception on: in Chromium a `Blob` body is empty in
@@ -86,11 +105,15 @@ export class RouteBodyCapture implements BodyCapture {
         return route.fallback();
       });
     }
-    // `context.route` does not see WebSockets: record one to a host that is not loopback, and
-    // let the run fail. Frame contents are not captured (a declared blind spot).
+    // Neither `context.route` nor the request events see WebSockets: each connection's URL is
+    // recorded from the page's `websocket` event, and one to a host that is not loopback also
+    // fails the run. Frames are not captured (a declared blind spot), and the event gives no
+    // handshake headers or cookies.
     const watch = (page: Page) =>
       page.on('websocket', (ws) => {
-        if (!isLoopbackHost(new URL(ws.url()).hostname)) this.blocked.push(ws.url());
+        const url = ws.url();
+        if (!isLoopbackHost(new URL(url).hostname)) this.blocked.push(url);
+        this.pending.push(Promise.resolve(socketRecord(url, `r${++this.n}`)));
       });
     context.pages().forEach(watch);
     context.on('page', watch);

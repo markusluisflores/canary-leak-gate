@@ -196,6 +196,118 @@ test('a WebSocket to a host that is not loopback is recorded and fails the run',
   );
 });
 
+/** Opens a socket, sends `frame` if there is one, and resolves once it has closed. */
+function openSocket([url, frame]: [string, string?]) {
+  return new Promise<void>((done, failed) => {
+    const socket = new WebSocket(url);
+    socket.onopen = () => (frame === undefined ? socket.close() : socket.send(frame));
+    socket.onclose = () => done();
+    socket.onerror = () => failed(new Error(`websocket failed: ${url}`));
+  });
+}
+
+const wsUrl = (demo: { port: number }, host: string, path: string) =>
+  `ws://${host}:${demo.port}${path}`;
+
+test('a planted value in a WebSocket URL to a denied host is a violation', async ({ canary }) => {
+  const canaries = canary.plant();
+  const email = canaries.find((c) => c.type === 'email')!.value;
+  const { page, finish } = await opened(canary);
+  const url = wsUrl(canary.demo, 'pixel.adco.localhost', `/c?email=${encodeURIComponent(email)}`);
+  await page.evaluate(openSocket, [url] as [string]);
+  const done = await finish();
+  const run = judge({ ...done, canaries, policy: loadDefaultPolicy() });
+  const sockets = run.requests.filter((r) => r.url.startsWith('ws:'));
+  // One connection, one record.
+  expect(sockets.map((r) => r.url)).toEqual([url]);
+  expect(sockets[0]).toMatchObject({
+    host: 'pixel.adco.localhost',
+    method: 'GET',
+    headers: {},
+    initiator: 'other',
+  });
+  expect(run.violations).toEqual([
+    expect.objectContaining({
+      requestId: sockets[0]!.id,
+      canaryType: 'email',
+      part: 'query',
+      partKey: 'email',
+    }),
+  ]);
+  const json = toFindingsJson({
+    runId: 'spec',
+    gitSha: 'spec',
+    ciRunUrl: '',
+    startedAt: new Date().toISOString(),
+    browser: 'chromium',
+    policy: loadDefaultPolicy(),
+    canaries,
+    requests: run.requests,
+    violations: run.violations,
+  });
+  expect(validateFindings(json)).toEqual([]);
+});
+
+test('an encoded value in a WebSocket path or query is found', async ({ canary }) => {
+  const canaries = canary.plant();
+  const email = canaries.find((c) => c.type === 'email')!.value;
+  const { page, finish } = await opened(canary);
+  const host = 'pixel.adco.localhost';
+  const inPath = wsUrl(canary.demo, host, `/c/${Buffer.from(email).toString('base64url')}`);
+  const inQuery = wsUrl(canary.demo, host, `/c?em=${sha(email.trim().toLowerCase())}`);
+  await page.evaluate(openSocket, [inPath] as [string]);
+  await page.evaluate(openSocket, [inQuery] as [string]);
+  const run = judge({ ...(await finish()), canaries, policy: loadDefaultPolicy() });
+  const found = run.violations.map((v) => [
+    run.requests.find((r) => r.id === v.requestId)!.url,
+    v.part,
+  ]);
+  expect(found).toEqual(
+    expect.arrayContaining([
+      [inPath, 'path'],
+      [inQuery, 'query'],
+    ]),
+  );
+});
+
+test('a WebSocket URL with a value to an allowed host is not a violation', async ({ canary }) => {
+  const canaries = canary.plant();
+  const email = canaries.find((c) => c.type === 'email')!.value;
+  const { page, finish } = await opened(canary);
+  const url = wsUrl(canary.demo, 'api.prequal.localhost', `/c?email=${encodeURIComponent(email)}`);
+  await page.evaluate(openSocket, [url] as [string]);
+  const run = judge({ ...(await finish()), canaries, policy: loadDefaultPolicy() });
+  expect(run.requests.map((r) => r.url)).toContain(url);
+  expect(run.violations).toEqual([]);
+});
+
+test("a dedicated Web Worker's WebSocket URL is scanned", async ({ canary }) => {
+  const canaries = canary.plant();
+  const email = canaries.find((c) => c.type === 'email')!.value;
+  const { page, finish } = await opened(canary);
+  const url = wsUrl(canary.demo, 'pixel.adco.localhost', `/w?email=${encodeURIComponent(email)}`);
+  await page.evaluate(async (u) => {
+    const code = `const s = new WebSocket(${JSON.stringify(u)}); s.onopen = () => s.close(); s.onclose = () => postMessage(1)`;
+    const w = new Worker(URL.createObjectURL(new Blob([code])));
+    await new Promise((done) => (w.onmessage = done));
+  }, url);
+  const run = judge({ ...(await finish()), canaries, policy: loadDefaultPolicy() });
+  expect(run.requests.filter((r) => r.url === url)).toHaveLength(1);
+  expect(run.violations.map((v) => v.canaryType)).toEqual(['email']);
+});
+
+test('the URL record of a WebSocket does not stand in for its frame', async ({ canary }) => {
+  const { page, finish } = await opened(canary);
+  const url = wsUrl(canary.demo, 'replay.sessioncam.localhost', '/ingest');
+  // An empty frame has the same body hash as the URL record, so only the method keeps them apart.
+  await page.evaluate(openSocket, [url, ''] as [string, string]);
+  const done = await finish();
+  expect(done.received.map((r) => r.method)).toEqual(['WEBSOCKET']);
+  expect(() => judge({ ...done, canaries: canary.plant(), policy: loadDefaultPolicy() })).toThrow(
+    /WEBSOCKET .*but was not captured/,
+  );
+});
+
 test('the green flow stays on loopback hosts and has no violation', async ({ canary }) => {
   const run = await canary.runFlow('');
   expect(run.requests.length).toBeGreaterThan(0);

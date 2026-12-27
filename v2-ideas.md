@@ -40,3 +40,4 @@ All raised 2026-12-12 by the design session (from the seed reviewer's list) unle
 - Hash-of-hash (two hash layers) decoding.
 - 2026-12-22 (Task 10 session): a WebSocket to a host that is not loopback is recorded only once it sends its handshake or fails; one still resolving or connecting when the capture is read (500 ms) is neither recorded nor blocked. Nothing has been sent on it by then, but the attempt goes unreported. `context.routeWebSocket` could record and refuse it when it is made. This was also why the Task 8 spec for it failed now and then.
 - 2026-12-26 (Task 15 session): use the fixture on another app. `runFlow` and `openCapture` take the demo server, and the completeness check reads its vendors' records, so today it runs only against the bundled demo.
+- 2026-12-26 (bug fix after v1, issue 26; AC17): WebSocket connection URLs are now scanned. The design doc lists WebSocket traffic as a non-goal; that still holds for frames, headers and cookies.
