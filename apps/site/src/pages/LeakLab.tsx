@@ -1,5 +1,5 @@
 import type { FindingsJson } from '@canary-leak-gate/core';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import policy from '../../../../privacy.policy.yml?raw';
 import { Banner } from '../components/Banner';
 import { Inspector } from '../components/Inspector';
@@ -36,6 +36,19 @@ export function LeakLab() {
   const [selected, setSelected] = useState<Cell | null>(null);
   const run = runs[name];
   const count = selected ? findingsAt(run, selected.host, selected.type).length : 0;
+
+  // The browser looks for the fragment before React has rendered the section it names.
+  useEffect(() => {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, []);
+
+  // In one column the inspector is below the matrix, out of sight of the cell just picked.
+  useEffect(() => {
+    // The same width as the two-column rule in theme.css.
+    if (selected && !matchMedia('(min-width: 68rem)').matches) {
+      document.getElementById('inspector')!.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selected]);
   return (
     <main>
       <Banner run={run} number={runNumber(name)} name={name} onChange={setName} />

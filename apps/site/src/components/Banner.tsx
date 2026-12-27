@@ -56,6 +56,7 @@ export function Banner({ run, number, name, onChange }: Props) {
           on {run.started_at.slice(0, 10)}. Recording pending.
         </p>
         <p className="limit">Browser-side only: server-side forwarding is out of reach.</p>
+        <p className="limit">The personal data is fake and the vendors are local stand-ins.</p>
       </div>
     </header>
   );

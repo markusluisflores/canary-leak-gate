@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -168,6 +168,82 @@ test('selecting a cell announces it and its finding count, not the inspector', a
     `email to pixel.adco.localhost: ${count} ${count === 1 ? 'finding' : 'findings'}`,
   );
   await expect(inspector(page)).not.toHaveAttribute('aria-live');
+});
+
+for (const id of ['matrix', 'inspector', 'policy']) {
+  test(`opening #${id} scrolls to that section`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    // A fresh document: from the same one the browser would handle the fragment by itself.
+    await page.goto('about:blank');
+    await page.goto(`${url}#${id}`);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await expect(page.locator(`#${id}`)).toBeInViewport();
+  });
+}
+
+test('a fragment changed after load scrolls to its section', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.evaluate(() => (location.hash = 'policy'));
+  await expect(page.locator('#policy')).toBeInViewport();
+});
+
+test('on a narrow screen picking a cell brings the inspector into view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const picked = cell(page, 'email', 'pixel.adco.localhost');
+  await picked.focus();
+  await page.keyboard.press('Enter');
+  await expect(inspector(page).getByRole('heading').first()).toBeInViewport({ ratio: 1 });
+  await expect(picked).toBeFocused();
+});
+
+test('at 1366x650 the banner fits and picking a cell does not scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 650 });
+  for (const element of [
+    banner(page),
+    page.getByRole('heading', { level: 1 }),
+    page.getByRole('group', { name: 'Run to replay' }),
+    page.getByText('Recording pending'),
+    page.getByText('server-side forwarding is out of reach'),
+    page.getByText('The personal data is fake and the vendors are local stand-ins.'),
+  ]) {
+    await expect(element).toBeInViewport({ ratio: 1 });
+  }
+  const picked = cell(page, 'email', 'pixel.adco.localhost');
+  await picked.focus();
+  const before = await page.evaluate(() => scrollY);
+  await page.keyboard.press('Enter');
+  await expect(inspector(page).getByRole('article').first()).toBeAttached();
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
+test('forced colours keep the pressed run and the selected cell apart', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  const background = (locator: Locator) =>
+    locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const redRun = page.getByRole('button', { name: 'Red run' });
+  const greenRun = page.getByRole('button', { name: 'Green run' });
+  expect(await background(redRun)).not.toBe(await background(greenRun));
+  const picked = cell(page, 'email', 'pixel.adco.localhost');
+  await picked.click();
+  await page.mouse.move(0, 0);
+  expect(await background(picked)).not.toBe(
+    await background(cell(page, 'phone', 'pixel.adco.localhost')),
+  );
+});
+
+test('row labels stay in view when the matrix scrolls sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const scroller = page.getByTestId('matrix').locator('..');
+  await scroller.evaluate((element) => (element.scrollLeft = element.scrollWidth));
+  expect(await scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  const label = page.getByRole('rowheader', { name: 'postal code' });
+  await expect(label).toBeInViewport({ ratio: 1 });
+
+  // A cell reached with the keyboard is not left under the labels.
+  const first = cells(page).first();
+  await first.focus();
+  const labelBox = (await label.boundingBox())!;
+  expect((await first.boundingBox())!.x).toBeGreaterThanOrEqual(labelBox.x + labelBox.width);
 });
 
 test('the policy is shown read-only', async ({ page }) => {
