@@ -54,6 +54,35 @@ describe('chainSteps', () => {
     expect(steps[1]!.label).toContain('URL');
   });
 
+  it('undoes nested layers innermost first, each sliced from its own text', () => {
+    const steps = chainSteps(
+      { ...run, strings: ['d:YUBiLnRlc3Q=', 'a@b.test'] },
+      { ...request, url: 'http://pixel.adco.localhost/c?q=d%3AYUBiLnRlc3Q%3D&v=1' },
+      {
+        ...finding,
+        part_key: 'q',
+        decode_chain: [
+          { layer: 'url', from: [2, 20], to: 0 },
+          { layer: 'base64', from: [2, 14], to: 1 },
+        ],
+        raw_start: 0,
+        raw_end: 20,
+      },
+    );
+    expect(steps.map((s) => s.value)).toEqual([
+      'a@b.test',
+      'YUBiLnRlc3Q=',
+      'd%3AYUBiLnRlc3Q%3D',
+      'q=d%3AYUBiLnRlc3Q%3D',
+    ]);
+    expect(steps.map((s) => s.label)).toEqual([
+      'Typed into the form',
+      'Base64-encoded',
+      'URL-encoded',
+      'Sent in the query q',
+    ]);
+  });
+
   it('names a hash and how its digest was written', () => {
     const steps = chainSteps(run, request, {
       ...finding,
@@ -66,10 +95,14 @@ describe('chainSteps', () => {
 
 describe('cellWord', () => {
   it('names the hash, then the prompt, then the part', () => {
-    expect(cellWord([])).toBe('clean');
-    expect(cellWord([finding])).toBe('query');
-    expect(cellWord([{ ...finding, transform: 'md5(typed(email)) hex' }])).toBe('md5');
-    expect(cellWord([{ ...finding, location: 'prompt' }])).toBe('prompt');
+    expect(cellWord([], 1)).toBe('clean');
+    expect(cellWord([finding], 1)).toBe('query');
+    expect(cellWord([{ ...finding, transform: 'md5(typed(email)) hex' }], 1)).toBe('md5');
+    expect(cellWord([{ ...finding, location: 'prompt' }], 1)).toBe('prompt');
+  });
+
+  it('does not call a host clean when nothing was sent to it', () => {
+    expect(cellWord([], 0)).toBe('not sent');
   });
 });
 

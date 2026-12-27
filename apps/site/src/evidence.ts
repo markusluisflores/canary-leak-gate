@@ -41,10 +41,13 @@ function parseTransform(transform: string) {
   return { wrap, form, render };
 }
 
-/** The one word of a matrix cell. */
-export function cellWord(findings: Finding[]): string {
+export const requestsTo = (run: FindingsJson, host: string): number =>
+  run.requests.filter((r) => r.host === host).length;
+
+/** The one word of a matrix cell, given the number of requests captured to its host. */
+export function cellWord(findings: Finding[], requests: number): string {
   const [first] = findings;
-  if (!first) return 'clean';
+  if (!first) return requests === 0 ? 'not sent' : 'clean';
   if (first.location === 'prompt') return 'prompt';
   const { wrap } = parseTransform(first.transform);
   return wrap && HASHES[wrap] ? wrap : first.part;
@@ -57,6 +60,18 @@ export function cellWord(findings: Finding[]): string {
 export function sentText(request: SentRequest, finding: Finding): string {
   if (finding.part === 'body') return request.body_text ?? '';
   return partText(request, finding.part, finding.part_key);
+}
+
+export const contentType = (request: SentRequest): string =>
+  partText(request, 'header', 'content-type') || 'none sent';
+
+/** Where in a prompt a finding is. A top-level prompt string has no message and no role. */
+export function promptPlace({ message_index, role }: Finding): string {
+  const parts = [
+    message_index === undefined ? '' : `message ${message_index}`,
+    role === undefined ? '' : `role ${role}`,
+  ];
+  return parts.filter(Boolean).join(', ') || 'the match is in an AI prompt';
 }
 
 /** Text no typed form sends: the body was bytes, shown here decoded as UTF-8 with losses. */

@@ -5,19 +5,21 @@ import { Banner } from '../components/Banner';
 import { Inspector } from '../components/Inspector';
 import { Matrix, type Cell } from '../components/Matrix';
 import { loadRuns, runNumber } from '../data/load';
-import { findingsAt, typeLabel } from '../evidence';
+import { findingsAt, requestsTo, typeLabel } from '../evidence';
 
 const runs = loadRuns();
 
 function CellDetail({ run, cell }: { run: FindingsJson; cell: Cell }) {
   const findings = findingsAt(run, cell.host, cell.type);
-  const requests = run.requests.filter((r) => r.host === cell.host).length;
+  const requests = requestsTo(run, cell.host);
   return (
     <>
       <h2>
         {typeLabel(cell.type)} to {cell.host}
       </h2>
-      {findings.length === 0 ? (
+      {requests === 0 ? (
+        <p>No request to this host was captured, so nothing was scanned.</p>
+      ) : findings.length === 0 ? (
         <p>
           No planted {typeLabel(cell.type)} was found in {requests}{' '}
           {requests === 1 ? 'request' : 'requests'} captured to this host.
@@ -33,12 +35,17 @@ export function LeakLab() {
   const [name, setName] = useState<'red' | 'green'>('red');
   const [selected, setSelected] = useState<Cell | null>(null);
   const run = runs[name];
+  const count = selected ? findingsAt(run, selected.host, selected.type).length : 0;
   return (
     <main>
       <Banner run={run} number={runNumber(name)} name={name} onChange={setName} />
+      <p className="visually-hidden" role="status" data-testid="selection-status">
+        {selected &&
+          `${typeLabel(selected.type)} to ${selected.host}: ${count} ${count === 1 ? 'finding' : 'findings'}`}
+      </p>
       <div className="lab">
         <Matrix run={run} selected={selected} onSelect={setSelected} />
-        <section id="inspector" className="inspector" aria-label="Inspector" aria-live="polite">
+        <section id="inspector" className="inspector" aria-label="Inspector">
           {selected ? (
             <CellDetail run={run} cell={selected} />
           ) : (

@@ -1,5 +1,13 @@
 import type { FindingsJson } from '@canary-leak-gate/core';
-import { chainSteps, isBinaryText, requestOf, sentText, type Finding } from '../evidence';
+import {
+  chainSteps,
+  contentType,
+  isBinaryText,
+  promptPlace,
+  requestOf,
+  sentText,
+  type Finding,
+} from '../evidence';
 
 export function Inspector({ run, finding }: { run: FindingsJson; finding: Finding }) {
   const request = requestOf(run, finding);
@@ -18,13 +26,11 @@ export function Inspector({ run, finding }: { run: FindingsJson; finding: Findin
           {finding.part} {finding.part_key}
         </dd>
         <dt>Content type</dt>
-        <dd>{request.headers['content-type'] ?? 'none sent'}</dd>
+        <dd>{contentType(request)}</dd>
         {finding.location === 'prompt' && (
           <>
             <dt>AI prompt</dt>
-            <dd>
-              message {finding.message_index}, role {finding.role}
-            </dd>
+            <dd>{promptPlace(finding)}</dd>
           </>
         )}
       </dl>

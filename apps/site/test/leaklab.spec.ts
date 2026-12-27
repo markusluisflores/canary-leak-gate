@@ -140,6 +140,36 @@ test('no cell relies on colour alone', async ({ page }) => {
   }
 });
 
+test('the CSP meta of design 7.3 is the first element of head', async ({ page }) => {
+  const first = await page.evaluate(() => {
+    const element = document.head.firstElementChild!;
+    return [element.getAttribute('http-equiv'), element.getAttribute('content')];
+  });
+  expect(first).toEqual([
+    'Content-Security-Policy',
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; worker-src 'self'; form-action 'none'; base-uri 'none'",
+  ]);
+});
+
+test('the selected cell is marked by more than its background', async ({ page }) => {
+  const selected = cell(page, 'email', 'pixel.adco.localhost');
+  await expect(selected).toHaveCSS('box-shadow', 'none');
+  await selected.click();
+  await expect(selected).toHaveCSS('box-shadow', /inset/);
+});
+
+test('selecting a cell announces it and its finding count, not the inspector', async ({ page }) => {
+  const status = page.getByTestId('selection-status');
+  await expect(status).toHaveAttribute('role', 'status');
+  await expect(status).toHaveText('');
+  await cell(page, 'email', 'pixel.adco.localhost').click();
+  const count = await inspector(page).getByRole('article').count();
+  await expect(status).toHaveText(
+    `email to pixel.adco.localhost: ${count} ${count === 1 ? 'finding' : 'findings'}`,
+  );
+  await expect(inspector(page)).not.toHaveAttribute('aria-live');
+});
+
 test('the policy is shown read-only', async ({ page }) => {
   const policy = page.getByRole('region', { name: 'Policy' });
   await policy.getByText('privacy.policy.yml').click();

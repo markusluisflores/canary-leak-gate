@@ -1,6 +1,6 @@
 import type { DataType, FindingsJson } from '@canary-leak-gate/core';
 import { Fragment } from 'react';
-import { cellWord, DATA_TYPES, findingsAt, typeLabel, vendorsOf } from '../evidence';
+import { cellWord, DATA_TYPES, findingsAt, requestsTo, typeLabel, vendorsOf } from '../evidence';
 import { Icon } from './Icon';
 
 export type Cell = { host: string; type: DataType };
@@ -44,8 +44,9 @@ export function Matrix({ run, selected, onSelect }: Props) {
                 <th scope="row">{typeLabel(type)}</th>
                 {vendors.map(({ host, category }) => {
                   const findings = findingsAt(run, host, type);
-                  const word = cellWord(findings);
-                  const verdict = findings.length > 0 ? 'fail' : 'pass';
+                  const requests = requestsTo(run, host);
+                  const word = cellWord(findings, requests);
+                  const verdict = findings.length > 0 ? 'fail' : requests > 0 ? 'pass' : 'none';
                   return (
                     <td key={host}>
                       <button
