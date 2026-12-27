@@ -1,0 +1,72 @@
+import type { DataType, FindingsJson } from '@canary-leak-gate/core';
+import { Fragment } from 'react';
+import { cellWord, DATA_TYPES, findingsAt, typeLabel, vendorsOf } from '../evidence';
+import { Icon } from './Icon';
+
+export type Cell = { host: string; type: DataType };
+
+type Props = { run: FindingsJson; selected: Cell | null; onSelect: (cell: Cell) => void };
+
+/** A long host name may break after its dots. */
+const breakable = (host: string) =>
+  host.split('.').map((label, i) => (
+    <Fragment key={i}>
+      {i > 0 && (
+        <>
+          .<wbr />
+        </>
+      )}
+      {label}
+    </Fragment>
+  ));
+
+export function Matrix({ run, selected, onSelect }: Props) {
+  const vendors = vendorsOf(run);
+  return (
+    <section id="matrix" className="matrix" aria-labelledby="matrix-title">
+      <h2 id="matrix-title">What reached which third party</h2>
+      <div className="scroll">
+        <table data-testid="matrix">
+          <thead>
+            <tr>
+              <td />
+              {vendors.map(({ host, category }) => (
+                <th key={host} scope="col">
+                  {category}
+                  <span className="host">{breakable(host)}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {DATA_TYPES.map((type) => (
+              <tr key={type}>
+                <th scope="row">{typeLabel(type)}</th>
+                {vendors.map(({ host, category }) => {
+                  const findings = findingsAt(run, host, type);
+                  const word = cellWord(findings);
+                  const verdict = findings.length > 0 ? 'fail' : 'pass';
+                  return (
+                    <td key={host}>
+                      <button
+                        type="button"
+                        className={`cell ${verdict}`}
+                        aria-label={`${typeLabel(type)} to ${host} (${category}): ${word}`}
+                        aria-pressed={selected?.host === host && selected.type === type}
+                        aria-controls="inspector"
+                        onClick={() => onSelect({ host, type })}
+                      >
+                        <Icon name={verdict} />
+                        {word}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

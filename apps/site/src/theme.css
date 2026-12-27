@@ -1,0 +1,293 @@
+/* Paper Lab (design doc 7.4): a lab notebook, a specimen stamp and a canary highlighter. */
+:root {
+  color-scheme: light dark;
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --text: #1f2430;
+  --muted: #55596a;
+  --border: #ddd5c7;
+  --accent: #9a5b00;
+  --fail: #b3261e;
+  --pass: #17692f;
+  --highlight: #ffe066;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16130e;
+    --surface: #201c15;
+    --text: #f3ede0;
+    --muted: #b5ab98;
+    --border: #3a3426;
+    --accent: #f5b93a;
+    --fail: #ff8a80;
+    --pass: #6fd38a;
+    --highlight: #6b5300;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+main {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.35rem;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin-bottom: 0.5rem;
+}
+
+h3 {
+  font-size: 0.95rem;
+  margin: 1rem 0 0.35rem;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+summary {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.banner {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--text);
+}
+
+.wordmark {
+  font: 700 1rem var(--mono);
+  color: var(--accent);
+}
+
+.toggle {
+  justify-self: end;
+  display: flex;
+}
+
+.toggle button {
+  background: var(--surface);
+  border: 1px solid var(--muted);
+  padding: 0 1rem;
+}
+
+.toggle button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+
+.stamp {
+  display: flex;
+  gap: 0.4em;
+  align-items: center;
+  padding: 0.2em 0.5em;
+  border: 4px double currentColor;
+  border-radius: 6px;
+  font: 800 2.5rem var(--mono);
+  letter-spacing: 0.06em;
+  rotate: -3deg;
+}
+
+.fail {
+  color: var(--fail);
+}
+
+.pass {
+  color: var(--pass);
+}
+
+.summary .limit,
+.host {
+  color: var(--muted);
+}
+
+.lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  padding-top: 1rem;
+}
+
+@media (min-width: 68rem) {
+  .lab {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.scroll {
+  overflow-x: auto;
+  /* Room for the focus ring. */
+  padding: 4px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  font-size: 0.85rem;
+  text-align: left;
+  vertical-align: bottom;
+  padding: 0.25rem 0.3rem;
+}
+
+tbody th {
+  vertical-align: middle;
+}
+
+.host {
+  display: block;
+  font: 400 0.75rem var(--mono);
+}
+
+td {
+  padding: 3px;
+}
+
+.cell {
+  display: flex;
+  gap: 0.35em;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 5.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: 0.85rem var(--mono);
+}
+
+.cell.fail {
+  border: 2px solid var(--fail);
+  font-weight: 700;
+}
+
+.cell[aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--text);
+}
+
+.inspector,
+.policy {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1rem;
+  min-width: 0;
+}
+
+.policy {
+  margin-top: 1.5rem;
+}
+
+summary {
+  display: list-item;
+  align-content: center;
+}
+
+.finding + .finding {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1.5rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd,
+code,
+pre {
+  margin: 0;
+  font: 0.85rem/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+pre {
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 0.6rem;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+mark {
+  background: var(--highlight);
+  color: var(--text);
+  font-weight: 700;
+}
+
+ol {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+li {
+  margin-bottom: 0.5rem;
+}
+
+li span {
+  display: block;
+}
+
+@media (max-width: 40rem) {
+  .banner {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .toggle {
+    justify-self: start;
+  }
+}
