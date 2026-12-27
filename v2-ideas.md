@@ -20,6 +20,8 @@ Anything not in the acceptance criteria (design doc section 8) goes here with a 
 4. "Try the detector" paste box
 5. Firefox cross-check project
 
+Taken: 2026-12-26, number 3 (Task 12 session): the Leak Lab inspector shows the decoding chain as a text list; no step-through animation.
+
 ## Checkpoints
 
 - 2026-12-18: Checkpoint 1 (end of D5, the `catalogue` workflow green on CI) was not met on its day: Tasks 8 to 10 were still to build.
