@@ -1,5 +1,6 @@
 import type { FindingsJson } from '@canary-leak-gate/core';
 import { DATA_TYPES, requestOf, typeLabel } from '../evidence';
+import { GitHubLink } from './GitHubLink';
 import { Icon } from './Icon';
 
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
@@ -27,7 +28,6 @@ export function Banner({ run, number, name, onChange }: Props) {
   const captured = `CI run #${number}`;
   return (
     <header className="banner">
-      <p className="wordmark">Canary Leak Gate</p>
       <div className="toggle" role="group" aria-label="Run to replay">
         {(['red', 'green'] as const).map((option) => (
           <button
@@ -47,13 +47,8 @@ export function Banner({ run, number, name, onChange }: Props) {
       <div className="summary">
         <h1>{headline(run)}</h1>
         <p>
-          Captured by Playwright in{' '}
-          {run.ci_run_url.startsWith('https://github.com/') ? (
-            <a href={run.ci_run_url}>{captured}</a>
-          ) : (
-            captured
-          )}{' '}
-          on {run.started_at.slice(0, 10)}. Recording pending.
+          Captured by Playwright in <GitHubLink href={run.ci_run_url}>{captured}</GitHubLink> on{' '}
+          {run.started_at.slice(0, 10)}. Recording pending.
         </p>
         <p className="limit">Browser-side only: server-side forwarding is out of reach.</p>
         <p className="limit">The personal data is fake and the vendors are local stand-ins.</p>

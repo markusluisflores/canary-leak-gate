@@ -8,6 +8,9 @@ export const DATA_TYPES: DataType[] = ['email', 'phone', 'sin', 'postal', 'name'
 const LABELS: Partial<Record<DataType, string>> = { sin: 'SIN', postal: 'postal code' };
 export const typeLabel = (type: DataType): string => LABELS[type] ?? type;
 
+/** What the inspector reads of a run; the paste box makes one of these. */
+export type Evidence = Pick<FindingsJson, 'canaries' | 'strings' | 'requests'>;
+
 /** The third parties of the policy, then any other host a finding names. */
 export function vendorsOf(run: FindingsJson): { host: string; category: string }[] {
   const vendors = run.policy_rules.flatMap(({ host, category }) =>
@@ -20,7 +23,7 @@ export function vendorsOf(run: FindingsJson): { host: string; category: string }
   return vendors;
 }
 
-export function requestOf(run: FindingsJson, finding: Finding): SentRequest {
+export function requestOf(run: Pick<Evidence, 'requests'>, finding: Finding): SentRequest {
   return run.requests.find((r) => r.id === finding.request_id)!;
 }
 
@@ -89,7 +92,7 @@ const LAYERS: Record<Finding['decode_chain'][number]['layer'], string> = {
 export type Step = { label: string; value: string };
 
 /** From the value the user typed, through each transform, to the bytes sent. */
-export function chainSteps(run: FindingsJson, request: SentRequest, finding: Finding): Step[] {
+export function chainSteps(run: Evidence, request: SentRequest, finding: Finding): Step[] {
   const canary = run.canaries.find((c) => c.type === finding.canary_type)!;
   const sent = sentText(request, finding);
   // The text each decode layer was found in, then the fully decoded one.

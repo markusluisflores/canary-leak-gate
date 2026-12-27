@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  isTruncated,
   normaliseForms,
-  partText,
+  reportFindings,
+  reportRequest,
   type Canary,
   type CatalogueResult,
   type FindingsJson,
@@ -89,34 +89,10 @@ export function toFindingsJson(run: RunInput): FindingsJson {
     ids.add(id);
   }
 
-  // One decoded string can sit on thousands of findings, so each is written once.
-  const strings = new Map<string, number>();
-  const stored = (text: string) => {
-    let at = strings.get(text);
-    if (at === undefined) strings.set(text, (at = strings.size));
-    return at;
-  };
-
-  const findings = run.violations.map((v): FindingsJson['findings'][number] => {
-    if (!ids.has(v.requestId)) throw new Error(`violation of unlisted request ${v.requestId}`);
-    return {
-      request_id: v.requestId,
-      part: v.part,
-      part_key: v.partKey,
-      canary_type: v.canaryType,
-      transform: v.transform,
-      decode_chain: v.chain.map(({ layer, from, to }) => ({ layer, from, to: stored(to) })),
-      raw_start: v.rawStart,
-      raw_end: v.rawEnd,
-      decoded_start: v.decodedStart,
-      decoded_end: v.decodedEnd,
-      location: v.location,
-      truncated: v.truncated,
-      rule: v.rule,
-      ...(v.messageIndex !== undefined && { message_index: v.messageIndex }),
-      ...(v.role !== undefined && { role: v.role }),
-    };
-  });
+  for (const { requestId } of run.violations) {
+    if (!ids.has(requestId)) throw new Error(`violation of unlisted request ${requestId}`);
+  }
+  const { strings, findings } = reportFindings(run.violations);
 
   return {
     schema_version: '1',
@@ -128,22 +104,8 @@ export function toFindingsJson(run: RunInput): FindingsJson {
     started_at: run.startedAt,
     ci_run_url: run.ciRunUrl,
     canaries: run.canaries.map((c) => ({ ...c, normalised_forms: normaliseForms(c) })),
-    requests: run.requests.map((req) => {
-      const { id, host, method, url, headers, initiator, entryId } = req;
-      const body = partText(req, 'body', '');
-      return {
-        id,
-        host,
-        method,
-        url,
-        headers,
-        initiator,
-        ...(body !== '' && { body_text: body }),
-        truncated: isTruncated(req),
-        ...(entryId !== undefined && { entry_id: entryId }),
-      };
-    }),
-    strings: [...strings.keys()],
+    requests: run.requests.map(reportRequest),
+    strings,
     findings,
     policy_rules: run.policy.hosts,
     ...(run.catalogueResults && { catalogue_results: run.catalogueResults.map(checked) }),

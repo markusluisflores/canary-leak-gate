@@ -1,6 +1,7 @@
 import type { FindingsJson } from '@canary-leak-gate/core';
 import catalogue from './catalogue.json';
 import green from './green.json';
+import holdout from './holdout-result.json';
 import red from './red.json';
 import runs from './runs.json';
 
@@ -16,3 +17,8 @@ export const loadRuns = (): Record<RunName, FindingsJson> => ({
 
 /** The CI run each file was downloaded from. */
 export const runNumber = (name: RunName): number => runs[name].number;
+
+/** The first and only score of the sealed hold-out. */
+export const loadHoldout = () => holdout;
+
+export const runUrl = (name: RunName): string => runs[name].url;
