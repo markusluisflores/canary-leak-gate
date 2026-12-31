@@ -29,6 +29,10 @@ another app. Capture was measured before it was built: see the
 <!-- results:end -->
 <!-- prettier-ignore-end -->
 
+## Status
+
+v1 is done. There is no freeze: work continues whenever there is a reason to.
+
 ## Run it
 
 Needs Git and Node 26, in PowerShell:

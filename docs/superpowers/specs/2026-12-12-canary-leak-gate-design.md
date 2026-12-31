@@ -160,6 +160,8 @@ Seed AC1 to AC12 and AC13 to AC17 stand with the reviewer amendments, except:
 
 ## 9. Schedule, cut ladder and freeze
 
+**2026-12-31 (Markus):** v1 is done and the freeze is dropped. The freeze entry in the README is no longer required, and work may continue at any time. The rest of this section records how v1 was scheduled.
+
 **8 build days against a reviewer estimate of about 9 to 15 after these cuts.** The low end does not fit with no slack, so the plan expects cuts to fire, and says so up front.
 
 | Day | Work |
