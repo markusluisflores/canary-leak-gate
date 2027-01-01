@@ -10,6 +10,6 @@
   "dependencies": {
     "@canary-leak-gate/core": "*",
     "@canary-leak-gate/demo": "*",
-    "ajv": "^8.20.0"
+    "ajv": "^8.21.0"
   }
 }
