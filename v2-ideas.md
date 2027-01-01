@@ -1,6 +1,6 @@
 # v2 ideas
 
-Anything not in the acceptance criteria (design doc section 8) goes here with a date and who raised it. After the freeze (Sunday 2026-12-27) only logged defects in shipped v1 behaviour are fixed; anything else waits for a recorded decision that names the extra time.
+Anything not in the acceptance criteria (design doc section 8) goes here with a date and who raised it. v1 is done. The freeze of Sunday 2026-12-27 was dropped on 2026-12-31 (Markus): ideas here can be picked up whenever there is a reason to.
 
 ## Cuts taken before the build (2026-12-12, Markus approved the ladder)
 
